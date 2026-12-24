@@ -48,3 +48,7 @@ pty with a minimal terminal emulator; 11 checks per binary, all pass on both
 gcc and clang builds.
 
 ## Tester gate — VERDICT: PASS
+
+## PM post-merge verification (master ff7a604+)
+- gcc build 0 warnings, ctest 1/1 green; tests/e2e_pty.py 12/12 PASS on master build.
+- M1 play-test gate: pending user play-test.
