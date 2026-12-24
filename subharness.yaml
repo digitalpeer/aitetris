@@ -159,3 +159,16 @@ permissions:
   - {agent: "*", action: run_command, resource: "PATH=*", effect: allow}
   - {agent: "*", action: run_command, resource: "HOME=*", effect: allow}
   - {agent: "*", action: run_command, resource: "TMPDIR=*", effect: allow}
+  - {agent: "*", action: run_command, resource: "xxd*", effect: allow}
+  - {agent: "*", action: run_command, resource: "od*", effect: allow}
+  - {agent: "*", action: run_command, resource: "strings*", effect: allow}
+  - {agent: "*", action: run_command, resource: "mut*", effect: allow}
+  - {agent: "*", action: run_command, resource: "set*", effect: allow}
+  - {agent: "*", action: run_command, resource: "then*", effect: allow}
+  - {agent: "*", action: run_command, resource: "else*", effect: allow}
+  - {agent: "*", action: run_command, resource: "elif*", effect: allow}
+  - {agent: "*", action: run_command, resource: "do*", effect: allow}
+  - {agent: "*", action: run_command, resource: "esac*", effect: allow}
+  - {agent: "*", action: run_command, resource: "case*", effect: allow}
+  - {agent: "*", action: run_command, resource: "python3*", effect: allow}
+  - {agent: "*", action: run_command, resource: "timeout*", effect: allow}
