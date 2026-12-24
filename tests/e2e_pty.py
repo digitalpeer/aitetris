@@ -226,6 +226,11 @@ def fall_check(binary):
     os.close(fd)
     check("bottom row empty early (no input)", 18 not in (early or set()),
           f"early rows={sorted(early) if early else None}")
+    # The active piece must be VISIBLE falling from the top early on.
+    # A build that never renders the active piece (the original bug)
+    # fails here even though locked cells still appear at the bottom.
+    check("active piece visible near top early", bool(early & set(range(1, 7))),
+          f"early rows={sorted(early) if early else None}")
     check("pieces fall and stack at the bottom", bool(late) and 18 in late,
           f"late rows={sorted(late) if late else None}")
 
