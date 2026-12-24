@@ -4,6 +4,7 @@
 
 #include <ncurses.h>
 
+#include <clocale>
 #include <cstdio>
 
 #include "game.h"
@@ -18,6 +19,11 @@ const int kFrameMs = 16;
 // Right-panel geometry (GB layout: SCORE / LEVEL / LINES / NEXT).
 const int kPanelX = 13;
 const int kPanelW = 10;
+
+// Filled block glyph (U+2588): the one cell glyph used for the active
+// piece, settled cells, and the NEXT preview. UTF-8 bytes; ncurses
+// converts them in the UTF-8 locale set by runPlayLoop().
+const char kBlock[] = "\u2588";
 
 void drawBorder(int y, int x, int w, int h) {
   mvaddch(y, x, ACS_ULCORNER);
@@ -45,17 +51,24 @@ void drawNextPiece(int y, int x, int piece) {
   int cells[4][2];
   pieceCells(piece, 0, cells);
   for (int c = 0; c < 4; c++)
-    mvaddch(y + 1 + cells[c][1], x + 2 + cells[c][0], '#');
+    mvaddstr(y + 1 + cells[c][1], x + 2 + cells[c][0], kBlock);
 }
 
 void draw(const Game& game, bool paused, bool quitConfirm) {
   erase();
 
-  // Bordered 10-wide playfield on the left.
+  // Bordered 10-wide playfield on the left: settled cells, then the
+  // active piece on top (same block glyph for both).
   drawBorder(0, 0, kBoardWidth + 2, kBoardHeight + 2);
   for (int y = 0; y < kBoardHeight; y++)
     for (int x = 0; x < kBoardWidth; x++)
-      if (game.cellAt(y, x) != 0) mvaddch(y + 1, x + 1, '#');
+      if (game.cellAt(y, x) != 0) mvaddstr(y + 1, x + 1, kBlock);
+
+  int cells[4][2];
+  pieceCells(game.currentPiece(), game.currentRotation(), cells);
+  for (int c = 0; c < 4; c++)
+    mvaddstr(game.currentRow() + 1 + cells[c][1],
+             game.currentCol() + 1 + cells[c][0], kBlock);
 
   // Right panel, top to bottom: SCORE, LEVEL, LINES, NEXT.
   char buf[32];
@@ -128,6 +141,7 @@ bool handleKey(Game& game, int ch, bool& paused, bool& quitConfirm,
 }  // namespace
 
 void runPlayLoop(Game& game) {
+  setlocale(LC_ALL, "");  // UTF-8 locale so the block glyph renders.
   initscr();
   cbreak();
   noecho();
