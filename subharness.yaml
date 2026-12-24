@@ -150,3 +150,12 @@ permissions:
   - {agent: "*", action: run_command, resource: "while*", effect: allow}
   - {agent: "*", action: run_command, resource: "if*", effect: allow}
   - {agent: "*", action: run_command, resource: "fi*", effect: allow}
+  - {agent: "*", action: run_command, resource: "./*", effect: allow}
+  - {agent: "*", action: run_command, resource: "TERM=*", effect: allow}
+  - {agent: "*", action: run_command, resource: "COLUMNS=*", effect: allow}
+  - {agent: "*", action: run_command, resource: "LINES=*", effect: allow}
+  - {agent: "*", action: run_command, resource: "LANG=*", effect: allow}
+  - {agent: "*", action: run_command, resource: "LC_ALL=*", effect: allow}
+  - {agent: "*", action: run_command, resource: "PATH=*", effect: allow}
+  - {agent: "*", action: run_command, resource: "HOME=*", effect: allow}
+  - {agent: "*", action: run_command, resource: "TMPDIR=*", effect: allow}
