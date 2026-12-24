@@ -160,10 +160,12 @@ void testStartLevelClamp() {
   CHECK(tetris::Game(15).level() == tetris::kMaxStartLevel);
   CHECK(tetris::Game(99).level() == tetris::kMaxStartLevel);
 
-  // Level cap: start 9 + 110 lines -> 9 + 11 = 20 (capped, not 20+).
+  // Level cap: start 9 + 120 lines -> 9 + 12 = 21 uncapped, clamped to 20.
+  // (120, not 110: 110 lines would give exactly 20 even without the cap,
+  // so the cap itself would go untested.)
   tetris::Game game(9);
-  for (int i = 0; i < 110; i++) clearOneLine(game);
-  CHECK(game.lines() == 110);
+  for (int i = 0; i < 120; i++) clearOneLine(game);
+  CHECK(game.lines() == 120);
   CHECK(game.level() == tetris::kMaxLevel);
 }
 
