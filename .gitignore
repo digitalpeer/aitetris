@@ -17,3 +17,6 @@ sessions/
 *.swo
 .cache/
 compile_commands.json
+# Python test bytecode
+__pycache__/
+*.pyc
