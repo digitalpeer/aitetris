@@ -25,6 +25,11 @@ const int kPanelW = 10;
 // converts them in the UTF-8 locale set by runPlayLoop().
 const char kBlock[] = "\u2588";
 
+// Right panel: four equal 4-row boxes, one blank gutter row between
+// them (rows 0-3, 5-8, 10-13, 15-18), all left-aligned at kPanelX.
+const int kBoxH = 4;
+const int kBoxY[4] = {0, 5, 10, 15};
+
 void drawBorder(int y, int x, int w, int h) {
   mvaddch(y, x, ACS_ULCORNER);
   mvaddch(y, x + w - 1, ACS_URCORNER);
@@ -54,6 +59,16 @@ void drawNextPiece(int y, int x, int piece) {
     mvaddstr(y + 1 + cells[c][1], x + 2 + cells[c][0], kBlock);
 }
 
+// Overlay line anchored at the same spot for every status message
+// (PAUSED / QUIT? / GAME OVER), centered-ish over the playfield.
+const int kOverlayY = 9;
+const int kOverlayX = 2;
+
+void drawOverlay(const char* line1, const char* line2 = nullptr) {
+  mvaddstr(kOverlayY, kOverlayX, line1);
+  if (line2) mvaddstr(kOverlayY + 1, kOverlayX, line2);
+}
+
 void draw(const Game& game, bool paused, bool quitConfirm) {
   erase();
 
@@ -70,26 +85,26 @@ void draw(const Game& game, bool paused, bool quitConfirm) {
     mvaddstr(game.currentRow() + 1 + cells[c][1],
              game.currentCol() + 1 + cells[c][0], kBlock);
 
-  // Right panel, top to bottom: SCORE, LEVEL, LINES, NEXT.
+  // Right panel, top to bottom: SCORE, LEVEL, LINES, NEXT — equal
+  // 4-row boxes with a one-row gutter between them.
   char buf[32];
   std::snprintf(buf, sizeof(buf), "%d", game.score());
-  drawBox(0, kPanelX, kPanelW, 4, "SCORE", buf);
+  drawBox(kBoxY[0], kPanelX, kPanelW, kBoxH, "SCORE", buf);
   std::snprintf(buf, sizeof(buf), "%d", game.level());
-  drawBox(5, kPanelX, kPanelW, 4, "LEVEL", buf);
+  drawBox(kBoxY[1], kPanelX, kPanelW, kBoxH, "LEVEL", buf);
   std::snprintf(buf, sizeof(buf), "%d", game.lines());
-  drawBox(10, kPanelX, kPanelW, 4, "LINES", buf);
-  drawBox(15, kPanelX, kPanelW, 6, "NEXT", "");
-  drawNextPiece(15, kPanelX, game.nextPiece());
+  drawBox(kBoxY[2], kPanelX, kPanelW, kBoxH, "LINES", buf);
+  drawBox(kBoxY[3], kPanelX, kPanelW, kBoxH, "NEXT", "");
+  drawNextPiece(kBoxY[3], kPanelX, game.nextPiece());
 
-  if (paused) mvaddstr(9, 2, "PAUSED");
-  if (quitConfirm) mvaddstr(9, 2, "QUIT? (y/n)");
+  if (paused) drawOverlay("PAUSED");
+  if (quitConfirm) drawOverlay("QUIT? (y/n)");
   refresh();
 }
 
 void drawGameOver(const Game& game) {
   draw(game, false, false);
-  mvaddstr(9, 2, "GAME OVER");
-  mvaddstr(10, 2, "any key: restart, q/Esc: quit");
+  drawOverlay("GAME OVER", "any key: restart, q/Esc: quit");
   refresh();
 }
 
