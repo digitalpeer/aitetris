@@ -170,3 +170,5 @@ permissions:
   - {agent: "*", action: run_command, resource: "do*", effect: allow}
   - {agent: "*", action: run_command, resource: "esac*", effect: allow}
   - {agent: "*", action: run_command, resource: "case*", effect: allow}
+  - {agent: "*", action: run_command, resource: "python3*", effect: allow}
+  - {agent: "*", action: run_command, resource: "timeout*", effect: allow}
