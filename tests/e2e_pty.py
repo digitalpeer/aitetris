@@ -217,11 +217,20 @@ def main():
          (0.2, b"\x1b"), (0.3, b""), (0.2, b"y")])
     check("quit-confirm q->n->Esc->y exits 0", code == 0, f"exit={code}")
 
-    # 5. Pause toggles without crashing; q,y still exits.
+    # 5. Pause toggles without crashing; keys are ignored while paused,
+    #    so unpause with p before q,y can quit.
     code, scr = run_session(binary, ["play", "0"],
                             [(0.5, b""), (0.2, b"p"), (0.3, b""),
-                             (0.2, b"q"), (0.3, b"y")])
+                             (0.2, b"p"), (0.2, b"q"), (0.3, b"y")])
     check("p pause + q,y exits 0", code == 0, f"exit={code}")
+
+    # 5b. Keys while paused are ignored: q must not open the quit prompt.
+    code, scr = run_session(binary, ["play", "0"],
+                            [(0.5, b""), (0.2, b"p"), (0.3, b""),
+                             (0.2, b"q"), (0.4, b"")])
+    check("q while paused is ignored (no quit prompt)",
+          scr.has("PAUSED") and not scr.has("QUIT?"),
+          f"PAUSED={scr.has('PAUSED')} QUIT?={scr.has('QUIT?')}")
 
     # 6. Game over: soft-drop spam tops out the board; q at game over quits.
     pid, fd, screen, game_over = top_out(binary)

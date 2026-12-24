@@ -88,6 +88,9 @@ bool handleKey(Game& game, int ch, bool& paused, bool& quitConfirm,
     quitConfirm = false;
     return quit;
   }
+  // While paused, only the pause toggle is accepted (SPEC §3).
+  if (paused && ch != 'p')
+    return quit;
   switch (ch) {
     case KEY_LEFT:
     case 'h':
