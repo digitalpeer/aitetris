@@ -48,7 +48,7 @@ void drawNextPiece(int y, int x, int piece) {
     mvaddch(y + 1 + cells[c][1], x + 2 + cells[c][0], '#');
 }
 
-void draw(const Game& game, bool paused) {
+void draw(const Game& game, bool paused, bool quitConfirm) {
   erase();
 
   // Bordered 10-wide playfield on the left.
@@ -69,17 +69,28 @@ void draw(const Game& game, bool paused) {
   drawNextPiece(15, kPanelX, game.nextPiece());
 
   if (paused) mvaddstr(9, 2, "PAUSED");
+  if (quitConfirm) mvaddstr(9, 2, "QUIT? (y/n)");
   refresh();
 }
 
 void drawGameOver(const Game& game) {
-  draw(game, false);
+  draw(game, false, false);
   mvaddstr(9, 2, "GAME OVER");
-  mvaddstr(10, 2, "press any key");
+  mvaddstr(10, 2, "any key: restart, q/Esc: quit");
   refresh();
 }
 
-bool handleKey(Game& game, int ch, bool& paused, bool& quit) {
+bool handleKey(Game& game, int ch, bool& paused, bool& quitConfirm,
+               bool& quit) {
+  if (quitConfirm) {
+    // Any key answers the quit prompt; only y/Y quits (SPEC §3).
+    if (ch == 'y' || ch == 'Y') quit = true;
+    quitConfirm = false;
+    return quit;
+  }
+  // While paused, only the pause toggle is accepted (SPEC §3).
+  if (paused && ch != 'p')
+    return quit;
   switch (ch) {
     case KEY_LEFT:
     case 'h':
@@ -105,8 +116,8 @@ bool handleKey(Game& game, int ch, bool& paused, bool& quit) {
       paused = !paused;
       break;
     case 'q':
-    case 27:  // Esc
-      quit = true;
+    case 27:  // Esc: quit with confirmation in play mode (SPEC §3).
+      quitConfirm = true;
       break;
     default:
       break;  // Includes KEY_RESIZE: the loop redraws every frame.
@@ -126,10 +137,11 @@ void runPlayLoop(Game& game) {
 
   bool quit = false;
   bool paused = false;
+  bool quitConfirm = false;
   while (!quit) {
     int ch = getch();
     while (ch != ERR) {
-      quit = handleKey(game, ch, paused, quit);
+      quit = handleKey(game, ch, paused, quitConfirm, quit);
       if (quit) break;
       ch = getch();
     }
@@ -137,16 +149,21 @@ void runPlayLoop(Game& game) {
 
     if (game.isGameOver()) {
       drawGameOver(game);
-      timeout(-1);  // Wait for a keypress to restart.
-      getch();
+      timeout(-1);  // Wait for a keypress: restart, or q/Esc to quit.
+      int overKey = getch();
       timeout(kFrameMs);
-      game = Game();
+      if (overKey == 'q' || overKey == 27) {
+        quit = true;
+        break;
+      }
+      game = Game(game.startLevel());  // Restart keeps the chosen level.
       paused = false;
+      quitConfirm = false;
       continue;
     }
 
     if (!paused) game.tick();
-    draw(game, paused);
+    draw(game, paused, quitConfirm);
   }
 
   endwin();

@@ -17,6 +17,7 @@ target_include_directories(tetris_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 # Playable executable (main + ncurses UI).
 add_executable(aitetris src/main.cpp src/ui.cpp)
+target_include_directories(aitetris PRIVATE ${CURSES_INCLUDE_DIRS})
 target_link_libraries(aitetris PRIVATE tetris_core ${CURSES_LIBRARIES})
 
 enable_testing()
