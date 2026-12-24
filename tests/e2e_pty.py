@@ -313,12 +313,11 @@ def main():
     if game_over:
         time.sleep(0.3)
         os.write(fd, b" ")  # any key restarts
-        time.sleep(0.5)
-        while True:
+        # Under load the game can pause mid-frame; drain for a fixed
+        # window so the sampled screen is a complete frame.
+        t_end = time.time() + 3.0
+        while time.time() < t_end:
             if not drain(fd, screen, timeout=0.05):
-                break
-            r, _, _ = select.select([fd], [], [], 0.05)
-            if not r:
                 break
         restarted_ok = (not screen.has("GAME OVER")) and screen.value_after("LEVEL") == "9"
         check("restart keeps start level 9", restarted_ok,
