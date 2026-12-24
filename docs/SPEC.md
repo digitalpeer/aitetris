@@ -58,7 +58,7 @@ tarballs in `contrib/`. The program itself contains no decision-tree code.
 
 | Aspect | Current | Game Boy Tetris (1989) |
 |---|---|---|
-| Playfield | 10×15 (`tboard.h:39`) | 10×20 |
+| Playfield | 10×15 (`tboard.h:39`) | 10×18 (GB-accurate, per tetris.wiki + reference screenshot) |
 | Pieces | 5 (O, J, L, I, T) | 7 (all tetrominoes) |
 | Gravity | none — piece slams to bottom every turn (`settleBoard`) | timed gravity, speed curve by level |
 | Input | typed numbers ("orientation 0-3", "horizontal 0-14") | D-pad + A/B buttons |
@@ -91,8 +91,11 @@ tarballs in `contrib/`. The program itself contains no decision-tree code.
 ## 2. Target architecture
 
 Principle: **few, clear files; boring code; every file readable in one sitting.**
-The educational payload is the decision tree — it must be visible, simple, and
-in *this* repo, not hidden behind a proprietary binary.
+The educational payload is the decision-tree pipeline (training data → C5.0 →
+rules). User decision 2026-12-24: **C5.0 stays a hard dependency.** The teaching
+value then lives in the session data files, the `.names` schema, and the
+human-readable rule dump the pipeline produces; the wrapper stays small,
+readable, and free of shell tricks.
 
 ```
 CMakeLists.txt
@@ -100,12 +103,12 @@ src/
   main.cpp            — arg parsing, mode dispatch (play | train | autoplay | session …)
   game.h/.cpp         — board, pieces, gravity, scoring, levels (no I/O)
   ui.h/.cpp           — ncurses rendering + input mapping (only file that includes ncurses)
-  dtree.h/.cpp        — the decision tree: train, classify, print-as-text (the teaching artifact)
+  c50.h/.cpp           — C5.0 subprocess wrapper: train, classify, dump rules (hard dep, user decision)
   session.h/.cpp      — training-session management on disk
   features.h/.cpp     — board → feature vector (column heights)
 tests/
   test_game.cpp        — CTest: movement, rotation, line clears, scoring, gravity timing
-  test_dtree.cpp       — CTest: train on toy data, classify, dump tree
+  test_c50.cpp         — CTest: train on toy data, classify, dump rules
   test_session.cpp     — CTest: new/switch/delete sessions
 docs/
   SPEC.md, PLAN.md, README.md (root README rewritten)
@@ -115,15 +118,17 @@ legacy/                — original 2002 sources moved here for reference, not b
 
 - Language: **C++17** (keeps existing engine concepts, CMake-friendly, no new
   language to learn). See Open Questions Q1.
-- One static library `tetris_core` (game, dtree, session, features) + one
+- One static library `tetris_core` (game, c50, session, features) + one
   executable `aitetris` (main, ui) + CTest tests. No other targets.
 - No exceptions-as-control-flow, no templates, no `using namespace std` in
-  headers, no `system()` anywhere.
+  headers. No `system()`/shell strings anywhere: subprocesses (the C5.0
+  binaries) are spawned with `execvp`/`posix_spawn` using argv arrays.
 
 ## 3. Gameplay spec (Game Boy fidelity)
 
-- **Playfield:** 10 wide × 20 tall. Pieces spawn at top center; game over when a
-  new piece cannot be placed.
+- **Playfield:** 10 wide × 18 tall — GB-accurate (the GB screen shows 18 rows;
+  verified against a reference screenshot). Pieces spawn at top center; game
+  over when a new piece cannot be placed.
 - **Pieces:** all 7 tetrominoes (I, O, T, S, Z, J, L), random uniform choice
   (GB used a simple PRNG, not 7-bag; uniform random is fine and simpler).
 - **Controls (ncurses keymap, GB mapping):**
@@ -133,13 +138,19 @@ legacy/                — original 2002 sources moved here for reference, not b
   - `b` or `z`: rotate counter-clockwise (GB **B** button). *See Q4.*
   - `p`: pause. `q` / Esc: quit (confirm in play mode).
   - No wall kicks (GB had none); rotation fails if it would overlap.
-- **Gravity:** piece falls one row per gravity tick; tick interval from the GB
-  speed curve, level = lines_cleared / 10 (capped, see Q5). Soft drop is
-  instant-per-keypress, not a separate timer.
+- **Gravity:** piece falls one row per gravity tick; tick interval from the
+  **exact GB frame table** (frames/row at 59.73 fps, level 0→20:
+  53,49,45,41,37,33,28,22,17,11,10,9,8,7,6,6,5,5,4,4,3; source: tetris.wiki
+  ROM table). A-TYPE: player picks start level 0–9; max level 20; level up
+  every 10 lines. Soft drop is instant-per-keypress, not a separate timer.
 - **Scoring (GB table):** 1 line = 40×(level+1), 2 = 100×(level+1),
-  3 = 300×(level+1), 4 = 1200×(level+1); soft drop = 1 point/row.
-- **Display:** left panel: score, level, lines; right panel: NEXT piece box;
-  playfield bordered. Text UI only, ncurses, no color required (color optional).
+  3 = 300×(level+1), 4 = 1200×(level+1); soft drop = 1 point/row. Score display
+  clamped at 999,999 (GB max).
+- **Display (matches the GB screen, verified from a reference screenshot):**
+  left: bordered 10-wide playfield; right panel top→bottom: **SCORE** box,
+  **LEVEL** box, **LINES** box, **NEXT** box (1-piece preview; the GB lets the
+  player toggle it — map an optional key). Text UI only, ncurses, no color
+  required (color optional).
 - **Non-goal:** hold piece (original GB Tetris has none), ghost piece, DAS/ARR,
   music, networked play.
 
@@ -154,31 +165,35 @@ Single binary, subcommand as first argument:
    piece locks, one row is appended to the active session's data file:
    `piece, col0..col9, orientation, horizontal` (see §5). This is the
    "learn by watching" mode (legacy `watchMode`).
-3. `aitetris autoplay [--session NAME]` — the decision tree plays. Per piece:
-   compute features → classify → apply rotation+shift → lock. Display the tree's
-   predicted move and (optionally, `-v`) the path through the tree so the
-   educational value is visible.
+3. `aitetris autoplay [--session NAME]` — the C5.0-trained model plays. Per
+   piece: compute features → classify (`predict`) → apply rotation+shift → lock.
+   Display the predicted move; `-v` additionally dumps the C5.0 rule report
+   (`report` binary) so the educational value is visible.
 
 Legacy modes `w`/`c` from the 2002 CLI map to `train` and (approximately)
 `autoplay`; the critic-mode brute-force fallback is dropped (non-goal).
 
-## 5. Decision tree spec (the educational core)
+## 5. Decision-tree pipeline spec (C5.0 hard dependency — user decision)
 
-- **Implementation:** a single, self-contained ID3-style decision tree in
-  `dtree.{h,cpp}` (~200–300 LOC target). Trains on CSV rows; classifies by
-  walking the tree; prints the tree as indented text (`printTree`) so a student
-  can read it. Replaces the C5.0 shell-out entirely. *See Q2.*
+- **Engine:** C5.0 demo (RuleQuest). User decision 2026-12-24: keep C5.0 as a
+  hard dependency. The `contrib/C50Demo_linux.tgz` tarball (already in-repo) is
+  extracted by CMake at configure time into the build tree (`build/c50/bin/`);
+  extracted binaries are NOT committed (proprietary EULA: no redistribution).
+  Binaries used: `c5.0demo` (train), `predict` (classify), `report` (rules
+  dump). Verified working on dp9 (32-bit static ELF runs on x86_64).
+- **Wrapper:** `c50.{h,cpp}` — the only file that spawns processes; argv-array
+  exec only (no shell, no `system()`). API: `train(rows)`,
+  `classify(features) -> OH label`, `dumpRules(ostream&)`.
 - **Features (attributes):** piece type (7 discrete values) + 10 column-height
   attributes, each bucketed to 0–15 (discrete), matching the legacy `.names`
   schema so old `.data` files remain loadable.
 - **Class (label):** the move as two digits `OH` — orientation 0–3, horizontal
   0–9 (column of the piece's left edge). This fixes the legacy 0–14 bug by
-  clamping/documenting horizontal to 0–9 (10 columns of spawn positions is
-  enough for a 4-wide piece on a 10-wide board).
+  clamping horizontal to 0–9 on ingest.
 - **Training:** batch retrain from the session CSV on demand (autoplay start, or
   `aitetris session retrain`); no incremental learning (simplicity).
-- **Tree dump:** human-readable text file `tree.txt` per session + stdout with
-  `-v`.
+- **Rule dump:** `report` produces a human-readable rules file `rules.txt` per
+  session + stdout with `-v`.
 
 ## 6. Training-session management
 
@@ -190,7 +205,7 @@ sessions/
   active                     ← one line: name of the active session
   <name>/
     training.csv             ← rows: piece,col0,...,col9,orientation,horizontal
-    tree.txt                 ← dumped after training (human-readable)
+    rules.txt                ← dumped after training (human-readable, via C5.0 `report`)
 ```
 
 - **Commands:**
@@ -199,17 +214,20 @@ sessions/
   - `aitetris session list` — show sets with row counts and active marker.
   - `aitetris session delete <name>` — remove a set (refuses if it is the
     active set unless `--force`, in which case active resets to none).
-  - `aitetris session retrain <name>` — (re)build `tree.txt` from CSV.
+  - `aitetris session retrain <name>` — (re)build `rules.txt` from CSV.
 - `train` and `autoplay` accept `--session NAME` to override the active set for
-  one run. Missing/empty session ⇒ empty training set ⇒ tree predicts majority
-  class (must be handled gracefully, not crash).
+  one run. Missing/empty session ⇒ empty training set ⇒ graceful fallback
+  (C5.0 majority class / majority label), not a crash.
 
 ## 7. Build spec (CMake)
 
 - `CMakeLists.txt` at repo root; C++17; finds ncurses (`find_package(Curses)`
   or `pkg-config` fallback).
 - Targets: `tetris_core` (static lib), `aitetris` (exe), `test_game`,
-  `test_dtree`, `test_session` (CTest via `add_test`).
+  `test_c50`, `test_session` (CTest via `add_test`).
+- CMake extracts `contrib/C50Demo_linux.tgz` into the build tree at configure
+  time and verifies the C5.0 binaries execute; clear error if not (C5.0 is a
+  hard runtime dependency, user decision).
 - `cmake -B build && cmake --build build && ctest --test-dir build` must work
   on Linux with gcc/clang. Warnings: `-Wall -Wextra` clean for new code.
 - Old `src/Makefile` deleted; original sources moved to `legacy/` (not built).
@@ -219,7 +237,8 @@ sessions/
 
 - No GUI/graphics, no sound, no network play.
 - No hold piece, ghost piece, or modern mechanics (GB fidelity is the target).
-- No reinforcement learning, no neural nets, no C4.5/C5.0 integration.
+- No reinforcement learning, no neural nets. (C5.0 integration is now a goal,
+  not a non-goal — user decision 2026-12-24.)
 - No cross-platform (Windows) support requirement; Linux/macOS terminal is fine.
 - Performance beyond "playable at level ~9" is irrelevant.
 
@@ -236,8 +255,17 @@ sessions/
 | Q7 | Session storage | project-local `sessions/` / XDG data dir (`~/.local/share/aitetris`) | **Project-local `sessions/`** — visible, simple, easy to inspect for teaching. |
 | Q8 | ncurses availability | assume present / vendor fallback | Assume ncurses is installed (standard on Linux/macOS dev boxes); CMake errors clearly if missing. |
 
+### Decisions (user, 2026-12-24)
+
+Q1: **C++17.** Q2: **keep C5.0 as a hard dependency** (user override of the
+recommendation; wrapper modernized, no shell). Q3: **7 pieces, 10×18 board**
+(GB-accurate per tetris.wiki, not 10×20). Q4: **A=CW, B=CCW** (+ Up/Z aliases).
+Q5: **exact GB frame table** (user wants original speed/fun). Q6: **move to
+`legacy/`.** Q7: **project-local `sessions/`.** Q8: assume ncurses.
+
 ## 10. First milestone
 
 **M1 = WP1 + WP2 complete:** user can run `./build/aitetris play` and play
-Game-Boy-style Tetris (7 pieces, 10×20, gravity, scoring, next-piece box) with
+Game-Boy-style Tetris (7 pieces, 10×18, gravity, scoring, GB HUD
+SCORE/LEVEL/LINES/NEXT) with
 an ncurses UI. Training/autoplay arrive in M2 (WP3–WP5).

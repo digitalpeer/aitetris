@@ -15,7 +15,7 @@ Conventions:
 ## WP1 — `wp-cmake-playable` (M1, first priority)
 
 **Scope.** New CMake build + minimal playable ncurses loop. This WP alone gets
-the user a game to play-test: 10×20 board, 7 pieces, gravity, move/rotate/soft
+the user a game to play-test: 10×18 board, 7 pieces, gravity, move/rotate/soft
 drop, line clears, game over, score/level/lines/NEXT display. GB-exact scoring
 and the speed curve are WP2; here any reasonable fixed gravity is fine.
 
@@ -26,8 +26,9 @@ and the speed curve are WP2; here any reasonable fixed gravity is fine.
 **Acceptance criteria (coder):**
 - `cmake -B build && cmake --build build` succeeds with gcc and clang, no
   warnings from new code; links ncurses.
-- `./build/aitetris play` runs: bordered 10×20 playfield, current piece, NEXT
-  box, score/level/lines panel.
+- `./build/aitetris play` runs: bordered 10×18 playfield, current piece, right
+  panel top→bottom SCORE / LEVEL / LINES / NEXT boxes (GB layout per
+  reference screenshot).
 - Controls per SPEC §3: Left/Right move, Down soft-drops (+1 pt/row),
   a/Up rotate CW, b/z rotate CCW, p pause, q quit.
 - Gravity ticks on a timer; piece locks on landing; full rows clear and shift
@@ -54,8 +55,8 @@ final keymap. Pure gameplay tuning; no new subsystems.
 
 **Acceptance criteria (coder):**
 - Scoring exactly per SPEC §3: 40/100/300/1200 × (level+1); soft drop 1 pt/row.
-- Level = lines/10 (cap per SPEC Q5 answer); gravity interval follows the
-  agreed curve; level displayed 2-digit GB-style.
+- Level starts at player-chosen 0–9; level up every 10 lines; cap 20. Gravity
+  interval uses the exact GB frame table (SPEC §3). Score clamped at 999,999.
 - Pieces spawn top-center; game over iff spawn collides.
 - Keymap matches SPEC §3 including aliases.
 
@@ -68,31 +69,33 @@ final keymap. Pure gameplay tuning; no new subsystems.
 
 ---
 
-## WP3 — `wp-dtree` (M2)
+## WP3 — `wp-c50-integration` (M2)
 
-**Scope.** The educational core: self-contained ID3-style decision tree in
-`src/dtree.{h,cpp}`. Train from CSV (SPEC §5 schema: piece + 10 bucketed column
-heights → class `OH`), classify, dump human-readable tree. Replaces the C5.0
-shell-out. No UI wiring yet.
+**Scope.** C5.0 as a clean hard dependency (user decision 2026-12-24): CMake
+extracts `contrib/C50Demo_linux.tgz` into the build tree and verifies the
+binaries run; new `src/c50.{h,cpp}` wrapper spawns `c5.0demo`/`predict`/`report`
+via argv arrays (no shell, no `system()`). Pipeline: session CSV → C5.0
+`.data`+`.names` → `c5.0demo` → model; classify via `predict`; human-readable
+rules via `report` → `rules.txt`. Fixes the legacy horizontal 0–14 label bug by
+clamping to 0–9 on ingest. No UI wiring yet.
 
-**Files touched (new):** `src/dtree.{h,cpp}`, `tests/test_dtree.cpp`;
-`CMakeLists.txt` (add lib sources + test).
+**Files touched (new):** `src/c50.{h,cpp}`, `tests/test_c50.cpp`;
+`CMakeLists.txt` (lib sources, test, tarball extraction + binary check).
 
 **Acceptance criteria (coder):**
-- API: `train(rows)`, `classify(features) -> label`, `printTree(ostream&)`.
-- Loads legacy-format CSV rows (compatible with existing `src/*.data` files
-  after column mapping); ignores/handles unknown piece types gracefully.
-- Tree dump is indented text a student can read; committed example in
-  `docs/example-tree.txt` produced from `src/middle.data`.
-- No dynamic polymorphism, no templates; target ≤ 300 LOC.
+- `cmake` fails with a clear message if the C5.0 binaries don't execute.
+- API: `train(rows)` writes session `.data`/`.names` + model; `classify(features)`
+  returns the `OH` label; `dumpRules(ostream&)` captures `report` output.
+- Legacy `src/*.data` files load through the same CSV path without error.
+- Horizontal feature clamped to 0–9; no `system()`; argv-array exec only.
 
 **Acceptance criteria (tester):**
-- Unit tests: learns AND-of-two-thresholds from toy data (100% train accuracy);
-  majority-class prediction on empty training set; classify matches manual
-  tree walk; dump round-trips (re-parse dump → same predictions).
-- Loads one legacy `src/*.data` file without error.
+- Unit tests: train on toy data → classify matches the trained model; empty
+  training set → graceful majority-class fallback, no crash; rules dump is
+  human-readable.
+- One legacy `src/middle.data` file trains + classifies without error.
 
-**Dependencies:** none (can run parallel to WP1/WP2). **Blocks:** WP4, WP5.
+**Dependencies:** none (can run parallel to WP1). **Blocks:** WP4, WP5.
 
 ---
 
@@ -124,19 +127,19 @@ shell-out. No UI wiring yet.
 
 ---## WP5 — `wp-autoplay` (M2)
 
-**Scope.** `aitetris autoplay [--session NAME]`: train the tree from the
-session CSV at startup, then let it play. `-v` prints the tree path per move
+**Scope.** `aitetris autoplay [--session NAME]`: train the C5.0 model from the
+session CSV at startup, then let it play. `-v` dumps the C5.0 rule report
 (educational). Handles empty/short training sets gracefully.
 
-**Files touched:** `src/main.cpp`, `src/dtree.{h,cpp}` (if dump/verbose needs
+**Files touched:** `src/main.cpp`, `src/c50.{h,cpp}` (if dump/verbose needs
 it), `src/ui.{h,cpp}` (display predicted move).
 
 **Acceptance criteria (coder):**
 - Autoplay runs indefinitely without user input; score/level update; game over
-  restarts and re-queries the tree.
+  restarts and re-queries the model.
 - With a session containing ≥ 200 diverse rows, autoplay survives visibly
   longer than random play (sanity check, not a hard benchmark).
-- `-v` prints one tree path per piece in readable form.
+- `-v` prints the C5.0 rule report in readable form.
 - Empty session ⇒ majority-class fallback, no crash, clear message.
 
 **Acceptance criteria (tester):**
@@ -162,8 +165,9 @@ scope.
 **Acceptance criteria (coder):**
 - Fresh clone: `cmake -B build && cmake --build build && ctest` green;
   `legacy/` excluded from build.
-- README documents all three modes, session commands, controls, and a
-  5-minute "watch the tree learn" walkthrough.
+- README documents all three modes, session commands, controls, the C5.0 hard
+  dependency (extraction + proprietary EULA note), and a 5-minute "watch the
+  model learn" walkthrough.
 - No committed build artifacts; `git status` clean after a build.
 
 **Acceptance criteria (tester):**
@@ -182,8 +186,10 @@ scope.
 
 ## Risks / notes
 
-- WP3 is dependency-free and can start immediately in parallel with WP1.
-- Q4/Q5 in SPEC (rotation mapping, speed curve) must be answered before WP2
-  closes; WP1 can proceed with placeholders.
-- Legacy `.data` compatibility (Q2/Q3) is best-effort: schema is loadable, but
+- All SPEC §9 questions are DECIDED (2026-12-24): see SPEC §9 "Decisions".
+- C5.0 binaries are 32-bit static ELF; verified to run on dp9 (x86_64). They
+  are proprietary: never commit extracted binaries; CMake extracts from the
+  in-repo tarball at configure time.
+- Legacy `.data` compatibility is best-effort: schema is loadable, but old
+  class labels (0–14) are clamped to 0–9 on ingest.
   legacy data used a 0–14 horizontal bug; we clamp, not migrate.
