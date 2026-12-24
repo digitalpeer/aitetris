@@ -172,3 +172,21 @@ permissions:
   - {agent: "*", action: run_command, resource: "case*", effect: allow}
   - {agent: "*", action: run_command, resource: "python3*", effect: allow}
   - {agent: "*", action: run_command, resource: "timeout*", effect: allow}
+  - {agent: "*", action: run_command, resource: "echo*", effect: allow}
+  - {agent: "*", action: run_command, resource: "which*", effect: allow}
+  - {agent: "*", action: run_command, resource: "head*", effect: allow}
+  - {agent: "*", action: run_command, resource: "tail*", effect: allow}
+  - {agent: "*", action: run_command, resource: "cat*", effect: allow}
+  - {agent: "*", action: run_command, resource: "ls*", effect: allow}
+  - {agent: "*", action: run_command, resource: "env*", effect: allow}
+  - {agent: "*", action: run_command, resource: "locale*", effect: allow}
+  - {agent: "*", action: run_command, resource: "uname*", effect: allow}
+  - {agent: "*", action: run_command, resource: "file*", effect: allow}
+  - {agent: "*", action: run_command, resource: "sort*", effect: allow}
+  - {agent: "*", action: run_command, resource: "wc*", effect: allow}
+  - {agent: "*", action: run_command, resource: "uniq*", effect: allow}
+  - {agent: "*", action: run_command, resource: "mkdir*", effect: allow}
+  - {agent: "*", action: run_command, resource: "touch*", effect: allow}
+  - {agent: "*", action: run_command, resource: "cp*", effect: allow}
+  - {agent: "*", action: run_command, resource: "mv*", effect: allow}
+  - {agent: "*", action: run_command, resource: "pip*", effect: allow}
