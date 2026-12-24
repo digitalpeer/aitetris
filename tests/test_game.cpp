@@ -1,7 +1,7 @@
-// test_game.cpp — CTest unit tests for the pure game logic.
+// test_game.cpp — CTest unit tests for the pure game logic (Catch2).
 //
-// Uses a CHECK macro (not assert) so tests stay active even when the
-// build defines NDEBUG (e.g. RelWithDebInfo).
+// REQUIRE macros keep assertions active even when the build defines
+// NDEBUG (e.g. RelWithDebInfo).
 #include "game.h"
 
 #include <catch2/catch_test_macros.hpp>

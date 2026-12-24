@@ -9,6 +9,8 @@
 
 #include "game.h"
 
+#include <cstring>
+
 namespace tetris {
 
 namespace {
@@ -48,8 +50,13 @@ void drawBorder(int y, int x, int w, int h) {
 void drawBox(int y, int x, int w, int h, const char* label,
              const char* value) {
   drawBorder(y, x, w, h);
-  mvaddstr(y + 1, x + 1, label);
-  mvaddstr(y + 2, x + 1, value);
+  // Label embedded in the top border row (centred); interior rows stay
+  // free for the value/preview so nothing overwrites the label.
+  if (label && *label) {
+    int len = std::strlen(label);
+    mvaddstr(y, x + (w - len) / 2, label);
+  }
+  mvaddstr(y + 1, x + 1, value);
 }
 
 void drawNextPiece(int y, int x, int piece) {
