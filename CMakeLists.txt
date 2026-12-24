@@ -11,6 +11,13 @@ endif()
 
 find_package(Curses REQUIRED)
 
+include(FetchContent)
+FetchContent_Declare(Catch2
+  GIT_REPOSITORY https://github.com/catchorg/Catch2.git
+  GIT_TAG v3.5.4
+  GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(Catch2)
+
 # Pure game logic (no ncurses).
 add_library(tetris_core STATIC src/game.cpp)
 target_include_directories(tetris_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -22,5 +29,5 @@ target_link_libraries(aitetris PRIVATE tetris_core ${CURSES_LIBRARIES})
 
 enable_testing()
 add_executable(test_game tests/test_game.cpp)
-target_link_libraries(test_game PRIVATE tetris_core)
+target_link_libraries(test_game PRIVATE tetris_core Catch2::Catch2WithMain)
 add_test(NAME test_game COMMAND test_game)
