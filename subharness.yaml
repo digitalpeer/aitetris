@@ -144,3 +144,4 @@ permissions:
   - {agent: "*", action: run_command, resource: "./build/*", effect: allow}
   - {agent: "*", action: run_command, resource: "./scripts/*", effect: allow}
   - {agent: "*", action: run_command, resource: "git*", effect: allow}
+  - {agent: "*", action: run_command, resource: "tee*", effect: allow}
