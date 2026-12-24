@@ -23,6 +23,14 @@ void dropToBottom(tetris::Game& game) {
   }
 }
 
+// Clear one line: fill the bottom row except cols 3..6, drop a horizontal I.
+void clearOneLine(tetris::Game& game) {
+  for (int x = 0; x < tetris::kBoardWidth; x++)
+    if (x < 3 || x > 6) game.debugSetCell(17, x, 1);
+  game.debugSetCurrent(tetris::PieceI, 3, 0, 0);
+  dropToBottom(game);
+}
+
 int maxCellX(const tetris::Game& game) {
   int cells[4][2];
   tetris::pieceCells(game.currentPiece(), game.currentRotation(), cells);
@@ -30,6 +38,13 @@ int maxCellX(const tetris::Game& game) {
   for (int c = 0; c < 4; c++)
     if (cells[c][0] > maxX) maxX = cells[c][0];
   return maxX;
+}
+
+// Fill the bottom `rows` rows of the board except one column.
+void fillBottomRowsExceptCol(tetris::Game& game, int rows, int col) {
+  for (int y = tetris::kBoardHeight - rows; y < tetris::kBoardHeight; y++)
+    for (int x = 0; x < tetris::kBoardWidth; x++)
+      if (x != col) game.debugSetCell(y, x, 1);
 }
 
 void testMovementBounds() {
@@ -108,18 +123,48 @@ void testScoring() {
 
   // Level up every 10 lines: ten single-line clears -> level 1.
   tetris::Game game2;
-  for (int i = 0; i < 10; i++) {
-    for (int x = 0; x < tetris::kBoardWidth; x++)
-      if (x < 3 || x > 6) game2.debugSetCell(17, x, 1);
-    game2.debugSetCurrent(tetris::PieceI, 3, 0, 0);
-    dropToBottom(game2);
-  }
+  for (int i = 0; i < 10; i++) clearOneLine(game2);
   CHECK(game2.lines() == 10);
   CHECK(game2.level() == 1);
   // Score-before-level-up ordering: the 10th line (which triggers the
   // level-up) must score at the OLD level: 10 clears * (40 + 16 soft-drop
   // rows) = 560. If the level were bumped before scoring, this would be 616.
   CHECK(game2.score() == 560);
+}
+
+void testScoreTable() {
+  // GB table for 1..4 lines at levels 0 and 9: table[n] * (level+1),
+  // plus 1 point per soft-dropped row. A vertical I dropped down a
+  // prepared well always lands with its bottom on the last row: 14 drops.
+  const int expectedPoints[5] = {0, 40, 100, 300, 1200};
+  const int startLevels[2] = {0, 9};
+  for (int s = 0; s < 2; s++) {
+    for (int rows = 1; rows <= 4; rows++) {
+      tetris::Game game(startLevels[s]);
+      fillBottomRowsExceptCol(game, rows, 5);
+      game.debugSetCurrent(tetris::PieceI, 3, 0, 1);  // Vertical I at col 5.
+      int drops = 0;
+      while (game.softDrop()) drops++;
+      CHECK(game.lines() == rows);
+      CHECK(drops == 14);
+      CHECK(game.score() == expectedPoints[rows] * (startLevels[s] + 1) + drops);
+    }
+  }
+}
+
+void testStartLevelClamp() {
+  // Player-chosen start level is clamped to the GB A-TYPE range 0..9.
+  CHECK(tetris::Game(-3).level() == 0);
+  CHECK(tetris::Game(0).level() == 0);
+  CHECK(tetris::Game(9).level() == 9);
+  CHECK(tetris::Game(15).level() == tetris::kMaxStartLevel);
+  CHECK(tetris::Game(99).level() == tetris::kMaxStartLevel);
+
+  // Level cap: start 9 + 110 lines -> 9 + 11 = 20 (capped, not 20+).
+  tetris::Game game(9);
+  for (int i = 0; i < 110; i++) clearOneLine(game);
+  CHECK(game.lines() == 110);
+  CHECK(game.level() == tetris::kMaxLevel);
 }
 
 void testScoreCap() {
@@ -157,8 +202,11 @@ void testGravityTiming() {
   game.tick();
   CHECK(game.currentRow() == 2);
 
-  // Level 20: one row per 3 frames.
-  tetris::Game game20(20);
+  // Level 20 (reached via 110 line clears; start levels clamp to 0..9):
+  // one row per 3 frames.
+  tetris::Game game20(9);
+  for (int i = 0; i < 110; i++) clearOneLine(game20);
+  CHECK(game20.level() == tetris::kMaxLevel);
   game20.debugSetCurrent(tetris::PieceO, 4, 0, 0);
   for (int i = 0; i < 3; i++) game20.tick();
   CHECK(game20.currentRow() == 1);
@@ -188,6 +236,8 @@ int main() {
   testRotation();
   testLineClear();
   testScoring();
+  testScoreTable();
+  testStartLevelClamp();
   testScoreCap();
   testGravityTable();
   testGravityTiming();

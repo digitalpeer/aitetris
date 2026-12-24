@@ -13,7 +13,15 @@ constexpr int kBoardWidth = 10;
 constexpr int kBoardHeight = 18;
 constexpr int kPieceCount = 7;
 constexpr int kMaxLevel = 20;
+constexpr int kMaxStartLevel = 9;  // GB A-TYPE: player picks 0..9.
 constexpr long kScoreCap = 999999;
+
+// Clamp a player-chosen start level to the GB A-TYPE range 0..9.
+inline int clampStartLevel(int level) {
+  if (level < 0) return 0;
+  if (level > kMaxStartLevel) return kMaxStartLevel;
+  return level;
+}
 
 // Game Boy gravity table: frames per row of fall at 59.73 fps, levels 0..20.
 // Source: tetris.wiki ROM table (SPEC §3).
@@ -58,6 +66,7 @@ class Game {
   int currentCol() const { return currentCol_; }
   int currentRow() const { return currentRow_; }
   int currentRotation() const { return currentRotation_; }
+  int startLevel() const { return startLevel_; }
 
   // Test hooks: direct board/piece setup for unit tests.
   void debugSetCell(int row, int col, int value) { board_[row][col] = value; }

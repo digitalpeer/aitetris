@@ -70,8 +70,8 @@ Game::Game(int startLevel)
       nextPiece_(PieceI),
       score_(0),
       lines_(0),
-      startLevel_(startLevel < 0 ? 0 : startLevel),
-      level_(startLevel < 0 ? 0 : startLevel),
+      startLevel_(clampStartLevel(startLevel)),
+      level_(clampStartLevel(startLevel)),
       frameCounter_(0),
       gameOver_(false),
       rng_(std::random_device{}()) {

@@ -1,5 +1,7 @@
 # Build output
 build/
+build-gcc/
+build-clang/
 
 # Runtime training sessions (created at runtime, see docs/SPEC.md §6)
 sessions/
