@@ -116,6 +116,10 @@ void testScoring() {
   }
   CHECK(game2.lines() == 10);
   CHECK(game2.level() == 1);
+  // Score-before-level-up ordering: the 10th line (which triggers the
+  // level-up) must score at the OLD level: 10 clears * (40 + 16 soft-drop
+  // rows) = 560. If the level were bumped before scoring, this would be 616.
+  CHECK(game2.score() == 560);
 }
 
 void testScoreCap() {
