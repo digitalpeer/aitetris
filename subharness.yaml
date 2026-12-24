@@ -1,0 +1,18 @@
+base_branch: master
+worktrees_dir: ../aitetris-worktrees
+gates:
+  - {name: review, agent: reviewer, required: true}
+  - {name: test, agent: tester, required: true,
+     commands: ["cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build -j4 && ctest --test-dir build --output-on-failure"]}
+merge:
+  strategy: no-ff
+  require_clean: true
+permissions:
+  - {agent: "*", action: run_command, resource: "cmake*", effect: allow}
+  - {agent: "*", action: run_command, resource: "make*", effect: allow}
+  - {agent: "*", action: run_command, resource: "ctest*", effect: allow}
+  - {agent: "*", action: run_command, resource: "g++*", effect: allow}
+  - {agent: "*", action: run_command, resource: "clang++*", effect: allow}
+  - {agent: "*", action: run_command, resource: "ninja*", effect: allow}
+  - {agent: "*", action: run_command, resource: "git*", effect: allow}
+  - {agent: "*", action: run_command, resource: "rm -rf build*", effect: allow}
