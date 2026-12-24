@@ -1,0 +1,17 @@
+# Build output
+build/
+
+# Runtime training sessions (created at runtime, see docs/SPEC.md §6)
+sessions/
+
+# Object/library artifacts
+*.o
+*.a
+*.so
+
+# Editor files
+*~
+*.swp
+*.swo
+.cache/
+compile_commands.json

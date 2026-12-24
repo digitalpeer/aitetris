@@ -1,0 +1,93 @@
+// game.h — pure game logic for AITetris (no I/O, no ncurses).
+//
+// Game Boy-accurate rules per docs/SPEC.md §3: 10x18 board, all 7
+// tetrominoes, GB gravity frame table, GB scoring, score clamp 999999.
+#ifndef TETRIS_GAME_H
+#define TETRIS_GAME_H
+
+#include <random>
+
+namespace tetris {
+
+constexpr int kBoardWidth = 10;
+constexpr int kBoardHeight = 18;
+constexpr int kPieceCount = 7;
+constexpr int kMaxLevel = 20;
+constexpr long kScoreCap = 999999;
+
+// Game Boy gravity table: frames per row of fall at 59.73 fps, levels 0..20.
+// Source: tetris.wiki ROM table (SPEC §3).
+extern const int kGravityFrames[kMaxLevel + 1];
+
+enum PieceType {
+  PieceI = 0,
+  PieceO,
+  PieceT,
+  PieceS,
+  PieceZ,
+  PieceJ,
+  PieceL
+};
+
+// Cells of a piece at a given rotation: out[c] = {x, y} in box coords.
+void pieceCells(int piece, int rotation, int out[4][2]);
+
+class Game {
+ public:
+  explicit Game(int startLevel = 0);
+
+  // Deterministic RNG for unit tests.
+  void setSeed(unsigned seed);
+
+  bool moveLeft();
+  bool moveRight();
+  bool rotateCW();
+  bool rotateCCW();
+  // Soft drop one row (+1 score per row, GB rule). Locks the piece on landing.
+  bool softDrop();
+  // Advance gravity by one frame (call once per frame, ~59.73 Hz).
+  void tick();
+
+  bool isGameOver() const { return gameOver_; }
+  int cellAt(int row, int col) const { return board_[row][col]; }
+  int score() const { return score_; }
+  int lines() const { return lines_; }
+  int level() const { return level_; }
+  int currentPiece() const { return currentPiece_; }
+  int nextPiece() const { return nextPiece_; }
+  int currentCol() const { return currentCol_; }
+  int currentRow() const { return currentRow_; }
+  int currentRotation() const { return currentRotation_; }
+
+  // Test hooks: direct board/piece setup for unit tests.
+  void debugSetCell(int row, int col, int value) { board_[row][col] = value; }
+  void debugSetCurrent(int piece, int col, int row, int rotation);
+
+ private:
+  void spawnPiece();
+  void lockPiece();
+  bool fits(int piece, int col, int row, int rotation) const;
+  bool tryMove(int dCol, int dRow);
+  bool tryRotate(int direction);
+  void addScore(int points);
+  void updateLevel();
+  int randomPiece();
+
+  int board_[kBoardHeight][kBoardWidth];
+  int currentPiece_;
+  int currentCol_;
+  int currentRow_;
+  int currentRotation_;
+  int nextPiece_;
+  int score_;
+  int lines_;
+  int startLevel_;
+  int level_;
+  int frameCounter_;
+  bool gameOver_;
+  std::mt19937 rng_;
+};
+
+}  // namespace tetris
+
+#endif  // TETRIS_GAME_H
