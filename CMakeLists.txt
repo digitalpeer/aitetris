@@ -9,6 +9,11 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   add_compile_options(-Wall -Wextra)
 endif()
 
+# Wide-character ncurses: the UI draws U+2588 block glyphs (2 terminal
+# columns per cell). Narrow ncurses splits the 3 UTF-8 bytes into
+# separate cells and garbles the board; CURSES_NEED_WIDE selects
+# libncursesw.
+set(CURSES_NEED_WIDE ON)
 find_package(Curses REQUIRED)
 
 include(FetchContent)
