@@ -42,3 +42,19 @@ open and belongs to that WP.
 - Center the whole UI in the terminal (horizontal + vertical).
 - At least a GB screen box around the playfield.
 - Pressing q should also pause (in addition to p).
+
+## 2026-12-25 (third pass) — COLOR DIRECTION CORRECTION (user, authoritative)
+
+User correction to 31d2678 ("classic piece colors"): the blocks must NOT
+be colored per-piece. User: "Maybe use color for the extra stats, but the
+UI, keeping with the original scheme... the LCD screen had a greenish or
+grey tint."
+
+- Board, blocks/pieces, and the original HUD (NEXT, SCORE/LEVEL/LINES,
+  overlays) stay MONOCHROME — faithful to the original DMG LCD's
+  greenish/grey tint, not full color.
+- Color is allowed ONLY for extra stats: information beyond the original
+  GB UI (e.g. future training/AI stats).
+- Action for the ui-polish WP: replace the per-piece palette with a
+  monochrome LCD look (DMG-style greenish-grey shades); keep the spacing,
+  centering, q-pause, and line-flash work from this WP.
