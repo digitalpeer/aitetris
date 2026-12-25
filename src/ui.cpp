@@ -53,8 +53,8 @@ const char* const kPieceGlyphs[kPieceCount] = {
 };
 
 // Monochrome LCD palette: user asked for green first (round 3) then
-// switched to neutral grey (2026-12-25). Pair 1 is the ONE game colour
-// pair (dark-grey pixels on a light-grey panel).
+// switched to neutral grey (2026-12-25). Pair 1 is the ONE text colour
+// pair (dark glyphs on a white panel) used by ALL drawn text.
 // Color pairs beyond 1 are reserved for future extra-stats UI only.
 bool g_color = false;
 
@@ -73,8 +73,8 @@ void initColors()
   // Grey hue (user request 2026-12-25): dark-grey pixels on a light
   // grey panel — neutral monochrome LCD, no green tint.
   // User rule (2026-12-25): the app MUST control both glyph and
-  // background colors — do not leave the background to the terminal
-  // theme. Fixed light LCD scheme: dark glyphs on a white panel.
+  // background colors — do not leave either to the terminal theme.
+  // Fixed light LCD scheme: dark glyphs on a white panel.
   (void)wide;
   if (wide)
     init_color(2, 30, 30, 30);  // near-black glyphs, soft on white
@@ -82,6 +82,16 @@ void initColors()
   g_color = true;
   // Tint the whole screen like an LCD panel: erase() then fills with it.
   bkgd(COLOR_PAIR(1) | ' ');
+}
+
+// Attribute set for ALL drawn text (user feedback 2026-12-25: the app
+// must guarantee text differs from the background, not invert it). Pair 1
+// pins dark-on-white regardless of the terminal theme, so visibility never
+// depends on the terminal's default foreground; bold/dim/reverse are then
+// pure hierarchy accents. Without colors the accents are all that remain.
+int textAttr(int accents = 0)
+{
+  return g_color ? (COLOR_PAIR(1) | accents) : accents;
 }
 
 void drawCell(int y, int x, const char* glyph)
@@ -100,8 +110,7 @@ const int kBoxY[4] = {0, 5, 10, 15};
 
 void drawBorder(int y, int x, int w, int h)
 {
-  if (g_color)
-    attron(A_DIM);
+  attron(textAttr(A_DIM));
   mvaddch(y, x, ACS_ULCORNER);
   mvaddch(y, x + w - 1, ACS_URCORNER);
   mvaddch(y + h - 1, x, ACS_LLCORNER);
@@ -116,8 +125,7 @@ void drawBorder(int y, int x, int w, int h)
     mvaddch(y + i, x, ACS_VLINE);
     mvaddch(y + i, x + w - 1, ACS_VLINE);
   }
-  if (g_color)
-    attroff(A_DIM);
+  attroff(textAttr(A_DIM));
 }
 
 void drawBox(int y, int x, int w, int h, const char* label,
@@ -129,11 +137,13 @@ void drawBox(int y, int x, int w, int h, const char* label,
   if (label && *label)
   {
     int len = std::strlen(label);
-    attron(A_BOLD);
+    attron(textAttr(A_BOLD));
     mvaddstr(y, x + (w - len) / 2, label);
-    attroff(A_BOLD);
+    attroff(textAttr(A_BOLD));
   }
+  attron(textAttr());
   mvaddstr(y + 1, x + 1, value);
+  attroff(textAttr());
 }
 
 void drawNextPiece(int y, int x, int piece)
@@ -150,7 +160,7 @@ void drawNextPiece(int y, int x, int piece)
 void drawOverlay(int bx, int by, int interiorW, const char* line1,
                  const char* line2 = nullptr)
 {
-  attron(A_BOLD | A_REVERSE);
+  attron(textAttr(A_BOLD));
   const int len1 = static_cast<int>(std::strlen(line1));
   mvaddstr(by + kBoardHeight / 2 - 1,
            bx + (interiorW - len1) / 2, line1);
@@ -160,7 +170,7 @@ void drawOverlay(int bx, int by, int interiorW, const char* line1,
     mvaddstr(by + kBoardHeight / 2,
              bx + (interiorW - len2) / 2, line2);
   }
-  attroff(A_BOLD | A_REVERSE);
+  attroff(textAttr(A_BOLD));
 }
 
 // Top-left corner of the centred play layout (clamped to 0,0).
@@ -195,18 +205,17 @@ void draw(const Game& game, bool paused, bool quitConfirm)
   drawBorder(oy, ox, kBoardWidth * 2 + 2, kBoardHeight + 2);
 
   // Mode indicator (user request 2026-12-25): embedded in the board's
-  // top border like the panel box labels; reverse video so it is visible
-  // on monochrome terminals regardless of the bold-colour theme. Normal
-  // play leaves g_modeLabel empty -> nothing drawn.
+  // top border like the panel box labels. Normal play leaves g_modeLabel
+  // empty -> nothing drawn.
   if (!g_modeLabel.empty())
   {
     const int bw = kBoardWidth * 2 + 2;
     std::string label = g_modeLabel;
     if (static_cast<int>(label.size()) > bw - 2)
       label.resize(static_cast<size_t>(bw - 2));
-    attron(A_BOLD | A_REVERSE);
+    attron(textAttr(A_BOLD));
     mvaddstr(oy, ox + (bw - static_cast<int>(label.size())) / 2, label.c_str());
-    attroff(A_BOLD | A_REVERSE);
+    attroff(textAttr(A_BOLD));
   }
 
   for (int y = 0; y < kBoardHeight; y++)
@@ -470,18 +479,18 @@ void drawMainMenu(int selected)
   boxOrigin(maxy, maxx, w, h, y, x);
   drawBorder(y, x, w, h);
 
-  // Title row, blocky GB feel. Reverse video: bold alone is invisible on
-  // terminals whose bold maps to the background colour (user report
-  // 2026-12-25).
+  // Title row, blocky GB feel. Bold accent only; visibility comes from
+  // textAttr()'s explicit pair, not from reverse video (user feedback
+  // 2026-12-25: pin fg+bg instead of inverting them).
   const char* title = "A I T E T R I S";  // user request 2026-12-25
-  attron(A_BOLD | A_REVERSE);
+  attron(textAttr(A_BOLD));
   mvaddstr(y, x + (w - static_cast<int>(std::strlen(title))) / 2, title);
-  attroff(A_BOLD | A_REVERSE);
+  attroff(textAttr(A_BOLD));
 
   for (int i = 0; i < kMainItemCount; i++)
   {
     const int iy = y + 2 + i * 2;
-    attron(A_REVERSE | A_BOLD);
+    attron(textAttr(A_REVERSE | A_BOLD));
     if (i != selected)
       attroff(A_REVERSE);
     const int len = static_cast<int>(std::strlen(kMainItems[i]));
@@ -490,7 +499,7 @@ void drawMainMenu(int selected)
   }
 
   const char* help = "arrows:move  Enter:ok  q:quit";
-  attron(A_DIM);
+  attron(textAttr(A_DIM));
   mvaddstr(y + h - 2, x + (w - static_cast<int>(std::strlen(help))) / 2,
            help);
   attroff(A_DIM);
@@ -507,16 +516,16 @@ void drawLevelMenu(int selected)
   drawBorder(y, x, w, h);
 
   const char* title = "START LEVEL";
-  attron(A_BOLD | A_REVERSE);
+  attron(textAttr(A_BOLD));
   mvaddstr(y, x + (w - static_cast<int>(std::strlen(title))) / 2, title);
-  attroff(A_BOLD | A_REVERSE);
+  attroff(textAttr(A_BOLD));
 
   for (int i = 0; i <= 9; i++)
   {
     const int row = i / kLevelCols, col = i % kLevelCols;
     const int iy = y + 2 + row * 2;
     const int ix = x + 3 + col * 6;
-    attron(A_BOLD);
+    attron(textAttr(A_BOLD));
     if (i == selected)
       attron(A_REVERSE);
     mvprintw(iy, ix, " %d ", i);
@@ -524,7 +533,7 @@ void drawLevelMenu(int selected)
   }
 
   const char* help = "arrows:move  Enter:start  q:back";
-  attron(A_DIM);
+  attron(textAttr(A_DIM));
   mvaddstr(y + h - 2, x + (w - static_cast<int>(std::strlen(help))) / 2,
            help);
   attroff(A_DIM);
