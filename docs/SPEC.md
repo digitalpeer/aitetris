@@ -184,12 +184,14 @@ Legacy modes `w`/`c` from the 2002 CLI map to `train` and (approximately)
 - **Wrapper:** `c50.{h,cpp}` — the only file that spawns processes; argv-array
   exec only (no shell, no `system()`). API: `train(rows)`,
   `classify(features) -> OH label`, `dumpRules(ostream&)`.
-- **Features (attributes):** piece type (7 discrete values) + 10 column-height
-  attributes, each bucketed to 0–15 (discrete), matching the legacy `.names`
-  schema so old `.data` files remain loadable.
-- **Class (label):** the move as two digits `OH` — orientation 0–3, horizontal
-  0–9 (column of the piece's left edge). This fixes the legacy 0–14 bug by
-  clamping horizontal to 0–9 on ingest.
+- **Features (attributes):** piece, next piece, 10 column-height attributes
+  (0–18), total holes, bumpiness — full schema and rationale in
+  `docs/training-schema.md`. Legacy `.data` files remain loadable (their
+  0–15 heights are a subset of 0–18).
+- **Class (label):** the move as two digits `OH` — canonical orientation
+  (equivalence class per piece: O=1, I/S/Z=2, L/J/T=4 distinct states),
+  horizontal = final left-edge column 0–9. Legacy 0–14 horizontal labels are
+  clamped to 0–9 on ingest (see `docs/training-schema.md`).
 - **Training:** batch retrain from the session CSV on demand (autoplay start, or
   `aitetris session retrain`); no incremental learning (simplicity).
 - **Rule dump:** `report` produces a human-readable rules file `rules.txt` per
@@ -204,7 +206,7 @@ Legacy modes `w`/`c` from the 2002 CLI map to `train` and (approximately)
 sessions/
   active                     ← one line: name of the active session
   <name>/
-    training.csv             ← rows: piece,col0,...,col9,orientation,horizontal
+    training.csv             ← rows: piece,next,h0..h9,holes,bump,level,orient,hcol,lines
     rules.txt                ← dumped after training (human-readable, via C5.0 `report`)
 ```
 
