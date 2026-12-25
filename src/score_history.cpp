@@ -169,8 +169,10 @@ ScoreHistory ScoreHistory::load(const std::string& path)
   return hist;
 }
 
-void ScoreHistory::append(const ScoreEntry& entry)
+void ScoreHistory::append(ScoreEntry entry)
 {
+  if (entry.timestamp.empty())
+    entry.timestamp = iso8601_now();
   entries_.push_back(entry);
 }
 

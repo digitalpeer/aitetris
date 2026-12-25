@@ -304,16 +304,13 @@ def main():
                              (0.2, b"p"), (0.2, b"\x1b"), (0.3, b""), (0.2, b"y")])
     check("p pause toggle + Esc,y exits 0", code == 0, f"exit={code}")
 
-    # 5b. q is the pause toggle (like p): it must NOT open the quit
-    # prompt, and a second q resumes play. End with Esc,y so the
-    # session exits instead of stalling to the 120 s deadline.
+    # 5b. q opens the quit-confirm prompt (user rule 2026-12-25: q quits,
+    # p pauses). q -> prompt -> y must exit 0; if q only paused, the y
+    # would be swallowed and the session would stall to the deadline.
     code, scr = run_session(binary, ["play", "0"],
                             [(0.5, b""), (0.2, b"q"), (0.3, b""),
-                             (0.2, b"q"), (0.4, b""), (0.2, b"\x1b"),
-                             (0.3, b""), (0.2, b"y")])
-    check("q toggles pause (no quit prompt)",
-          code == 0 and not scr.has("PAUSED") and not scr.has("QUIT?"),
-          f"exit={code} PAUSED={scr.has('PAUSED')} QUIT?={scr.has('QUIT?')}")
+                             (0.2, b"y")])
+    check("q opens quit prompt, y exits 0", code == 0, f"exit={code}")
 
     # 6. Game over: soft-drop spam tops out the board; q at game over quits.
     pid, fd, screen, game_over = top_out(binary)
@@ -352,9 +349,7 @@ def main():
         restarted_ok = (not screen.has("GAME OVER")) and screen.value_after("LEVEL") == "9"
         check("restart keeps start level 9", restarted_ok,
               f"LEVEL={screen.value_after('LEVEL')!r} gameover={screen.has('GAME OVER')}")
-        os.write(fd, b"q")  # q pauses now — must NOT quit from play
-        time.sleep(0.2)
-        os.write(fd, b"\x1b")  # Esc opens the quit prompt
+        os.write(fd, b"q")  # q opens the quit-confirm prompt
         time.sleep(0.2)
         os.write(fd, b"y")
         time.sleep(0.3)

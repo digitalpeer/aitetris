@@ -86,3 +86,21 @@ User clarified: pressing `q` in gameplay opens the quit-confirm prompt (game con
 **Current behavior**: `q` is pause toggle (like `p`). User wants `q` to be quit-with-confirmation.
 
 **Action needed**: Swap q/Esc semantics — `q` should quit-confirm, `p` should pause.
+
+## 2026-12-25 (round 5) — title, grey hue, q-pauses-behind-prompt rule
+
+User feedback while testing:
+1. "In the game at the top, call it AITetris instead of Tetris." → DONE:
+   main-menu title is now "A I T E T R I S".
+2. "The green hue to the entire game is not desirable. Can we try a grey
+   hue instead?" → DONE: palette is now neutral grey (dark-grey pixels on
+   light-grey panel) via init_color custom entries.
+3. HARD RULE (user): "you should NEVER show a menu on top of the game
+   where the user can't actually play the game — always pause the game
+   in the background if the user can't even play it." → DONE: the game
+   no longer ticks while the QUIT? prompt is up (q/Esc freezes play
+   behind the prompt; n/cancel resumes).
+4. Score saving rule (user): game over OR quit both record a score to
+   ~/.aitetris/scores.json. Mechanics left to the agent: JSON file,
+   stamped ISO-8601 timestamps, player_type=human, dataset label via
+   AITETRIS_DATASET env var, AITETRIS_NO_SAVE=1 to suppress.

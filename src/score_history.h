@@ -22,8 +22,9 @@ public:
   // Load from file (returns empty list if file doesn't exist or is corrupt).
   static ScoreHistory load(const std::string& path);
 
-  // Append a new score entry and save to disk.
-  void append(const ScoreEntry& entry);
+  // Append a new score entry and save to disk. Stamps the timestamp
+  // when the entry leaves it empty.
+  void append(ScoreEntry entry);
 
   // Save to disk (creates parent directories if needed).
   void save(const std::string& path) const;

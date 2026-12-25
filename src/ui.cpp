@@ -45,9 +45,9 @@ const char* const kPieceGlyphs[kPieceCount] = {
     "\u2591\u2593",  // L: light/dense
 };
 
-// Monochrome LCD palette (user feedback round 3, authoritative):
-// the original DMG screen was a greenish/grey monochrome LCD. Pair 1 is
-// the ONE game colour pair (dark-greenish pixels on an LCD-green panel).
+// Monochrome LCD palette: user asked for green first (round 3) then
+// switched to neutral grey (2026-12-25). Pair 1 is the ONE game colour
+// pair (dark-grey pixels on a light-grey panel).
 // Color pairs beyond 1 are reserved for future extra-stats UI only.
 bool g_color = false;
 
@@ -58,8 +58,18 @@ void initColors()
   start_color();
   use_default_colors();
   const bool wide = COLORS >= 256;
-  // DMG LCD approx: dark greenish-grey pixels on yellowish-green panel.
-  init_pair(1, wide ? 22 : COLOR_GREEN, wide ? 100 : -1);
+  // Grey hue (user request 2026-12-25): dark-grey pixels on a light
+  // grey panel — neutral monochrome LCD, no green tint.
+  if (wide)
+  {
+    init_color(2, 85, 85, 85);       // grey pixels
+    init_color(3, 225, 225, 225);    // near-white LCD panel (light theme:
+    init_pair(1, 2, 3);              // user said dark-on-mid grey was hard
+  }                                   // to see 2026-12-25)
+  else
+  {
+    init_pair(1, COLOR_WHITE, -1);  // ncurses has no GREY; white-on-default is the neutral option
+  }
   g_color = true;
   // Tint the whole screen like an LCD panel: erase() then fills with it.
   bkgd(COLOR_PAIR(1) | ' ');
@@ -294,8 +304,30 @@ void initTerminal()
   curs_set(0);
 }
 
+// Append the current score to ~/.aitetris/scores.json (user rule
+// 2026-12-25: every game-over or quit records a score; set
+// AITETRIS_NO_SAVE=1 to suppress, AITETRIS_DATASET=name to label runs).
+void saveScoreHistory(const Game& game)
+{
+  if (std::getenv("AITETRIS_NO_SAVE"))
+    return;
+  const std::string path =
+      std::string(std::getenv("HOME") ? std::getenv("HOME") : ".") +
+      "/.aitetris/scores.json";
+  auto hist = ScoreHistory::load(path);
+  ScoreEntry entry;
+  entry.score = game.score();
+  entry.level = game.level();
+  entry.timestamp = "";  // stamped by append()
+  const char* dataset = std::getenv("AITETRIS_DATASET");
+  entry.dataset = dataset ? dataset : "";
+  entry.player_type = "human";
+  hist.append(entry);
+  hist.save(path);
+}
+
 // Interactive play loop; assumes the terminal is already initialised.
-// Returns when the player quits (q + y, or Esc + y at the prompt).
+// Returns when the player quits (q/Esc + y at the prompt).
 void playSession(Game& game)
 {
   timeout(kFrameMs);  // ~60 fps frame loop drives the gravity clock.
@@ -303,6 +335,7 @@ void playSession(Game& game)
   bool quit = false;
   bool paused = false;
   bool quitConfirm = false;
+  bool savedThisGame = false;
   while (!quit)
   {
     int ch = getch();
@@ -317,22 +350,10 @@ void playSession(Game& game)
     if (game.isGameOver())
     {
       drawGameOver(game);
-      // Save score history on game-over.
-      {
-        static const std::string scores_path =
-            std::string(std::getenv("HOME") ? std::getenv("HOME") : ".") + "/.aitetris/scores.json";
-        auto hist = ScoreHistory::load(scores_path);
-        ScoreEntry entry;
-        entry.score = game.score();
-        entry.level = game.level();
-        entry.timestamp = "";
-        const char* dataset = std::getenv("AITETRIS_DATASET");
-        entry.dataset = dataset ? dataset : "";
-        entry.player_type = "human";
-        hist.append(entry);
-        if (!std::getenv("AITETRIS_NO_SAVE"))
-          hist.save(scores_path);
-      }
+      // Save score history on game-over (user rule 2026-12-25: game
+      // over OR quit both record a score).
+      saveScoreHistory(game);
+      savedThisGame = true;
       timeout(-1);  // Wait for a keypress: restart, or q/Esc to quit.
       int overKey = getch();
       timeout(kFrameMs);
@@ -344,12 +365,20 @@ void playSession(Game& game)
       game = Game(game.startLevel());  // Restart keeps the chosen level.
       paused = false;
       quitConfirm = false;
+      savedThisGame = false;
       continue;
     }
 
-    if (!paused) game.tick();
+    // Never tick while an overlay blocks play (user rule 2026-12-25:
+    // if the user cannot play, the game must be frozen — quit prompt
+    // included).
+    if (!paused && !quitConfirm) game.tick();
     draw(game, paused, quitConfirm);
   }
+
+  // Quitting from play (q/Esc + y, not via game over) records the score.
+  if (quit && !savedThisGame)
+    saveScoreHistory(game);
 }
 
 // ---- GB-style startup shell (WP7) ----
@@ -394,7 +423,7 @@ void drawMainMenu(int selected)
   drawBorder(y, x, w, h);
 
   // Title row, blocky GB feel.
-  const char* title = "T E T R I S";
+  const char* title = "A I T E T R I S";  // user request 2026-12-25
   attron(A_BOLD);
   mvaddstr(y, x + (w - static_cast<int>(std::strlen(title))) / 2, title);
   attroff(A_BOLD);
