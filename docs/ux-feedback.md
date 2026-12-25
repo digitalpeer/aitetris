@@ -1,0 +1,19 @@
+# UX feedback log (user play-tests)
+
+## 2026-12-24/25 — after wide-ncurses fix (master 28d442d)
+
+User verdict: "UI looks much better." Remaining asks:
+
+1. **More spacing.** Board and panel need breathing room: outer margin,
+   gutter between board border and right panel, between panel boxes.
+2. **Board should look like the real Game Boy board.** User references a
+   wiki photo of the GB Tetris board (ask user for the link). Known GB
+   facts to work from (verify against the photo): DMG screen 160x144 px,
+   8x8 px cells -> playfield is 10 cells wide; blocks are solid squares
+   (no inter-cell gaps); GB Tetris puts NEXT preview plus LEVEL/SCORE/LINES
+   in a column beside/above the playfield, not four separate boxes.
+   Target: same information density and rhythm as GB, adapted to terminal
+   cells (2 terminal columns per game cell keeps cells near-square).
+
+Constraints unchanged: keymap/GB rules untouched; tests stay green;
+Allman style; e2e_pty.py fall check is glyph-agnostic (keep it so).
