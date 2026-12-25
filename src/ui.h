@@ -11,6 +11,10 @@ class Game;
 // Run the interactive play loop until the player quits.
 void runPlayLoop(Game& game);
 
+// GB-style startup shell: mode-select menu -> level picker -> game.
+// Default entry point for a bare `aitetris` invocation.
+void runShell();
+
 }  // namespace tetris
 
 #endif  // TETRIS_UI_H

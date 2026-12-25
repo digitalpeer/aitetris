@@ -35,7 +35,19 @@ int main(int argc, char** argv)
     tetris::runPlayLoop(game);
     return 0;
   }
-  std::cerr << "usage: aitetris play [start-level 0-" << tetris::kMaxStartLevel
-            << "]\n";
+  if (argc >= 2 && std::strcmp(argv[1], "menu") == 0)
+  {
+    tetris::runShell();
+    return 0;
+  }
+  if (argc == 1)
+  {
+    // Bare launch: GB-style startup shell (WP7).
+    tetris::runShell();
+    return 0;
+  }
+  std::cerr << "usage: aitetris [menu]\n"
+            << "       aitetris play [start-level 0-"
+            << tetris::kMaxStartLevel << "]\n";
   return 1;
 }

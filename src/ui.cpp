@@ -35,10 +35,10 @@ const int kPanelW = 10;
 // ncurses passes them through in the locale set by runPlayLoop().
 const char kBlockWide[] = "\u2588\u2588";
 
-// Classic Tetris piece palette (user request 2026-12-25: "give me some
-// color"). Pair index = piece enum value + 1; board cells already store
-// piece+1, so settled cells map directly. Pairs 8/9: overlay warning
-// (PAUSED/QUIT?) and game-over. No-ops on monochrome terminals.
+// Monochrome LCD palette (user feedback round 3, authoritative):
+// the original DMG screen was a greenish/grey monochrome LCD. Pair 1 is
+// the ONE game colour pair (dark-greenish pixels on an LCD-green panel).
+// Color pairs beyond 1 are reserved for future extra-stats UI only.
 bool g_color = false;
 
 void initColors()
@@ -48,27 +48,20 @@ void initColors()
   start_color();
   use_default_colors();
   const bool wide = COLORS >= 256;
-  const int fg[7] = {wide ? 51 : COLOR_CYAN,     // I  cyan
-                     wide ? 220 : COLOR_YELLOW,   // O  yellow
-                     wide ? 170 : COLOR_MAGENTA,  // T  purple
-                     wide ? 46 : COLOR_GREEN,     // S  green
-                     wide ? 196 : COLOR_RED,      // Z  red
-                     wide ? 27 : COLOR_BLUE,      // J  blue
-                     wide ? 208 : COLOR_WHITE};   // L  orange
-  for (int i = 0; i < 7; i++)
-    init_pair(i + 1, fg[i], -1);
-  init_pair(8, wide ? 220 : COLOR_YELLOW, -1);
-  init_pair(9, wide ? 196 : COLOR_RED, -1);
+  // DMG LCD approx: dark greenish-grey pixels on yellowish-green panel.
+  init_pair(1, wide ? 22 : COLOR_GREEN, wide ? 100 : -1);
   g_color = true;
+  // Tint the whole screen like an LCD panel: erase() then fills with it.
+  bkgd(COLOR_PAIR(1) | ' ');
 }
 
-void drawBlock(int y, int x, int pair)
+void drawBlock(int y, int x)
 {
   if (g_color)
-    attron(COLOR_PAIR(pair));
+    attron(COLOR_PAIR(1));
   mvaddstr(y, x, kBlockWide);
   if (g_color)
-    attroff(COLOR_PAIR(pair));
+    attroff(COLOR_PAIR(1));
 }
 
 // Right panel: four equal 4-row boxes, one blank gutter row between
@@ -119,7 +112,7 @@ void drawNextPiece(int y, int x, int piece)
   int cells[4][2];
   pieceCells(piece, 0, cells);
   for (int c = 0; c < 4; c++)
-    drawBlock(y + 1 + cells[c][1], x + 1 + cells[c][0] * 2, piece + 1);
+    drawBlock(y + 1 + cells[c][1], x + 1 + cells[c][0] * 2);
 }
 
 // Overlay line anchored at the same spot for every status message
@@ -127,16 +120,13 @@ void drawNextPiece(int y, int x, int piece)
 const int kOverlayY = 9;
 const int kOverlayX = 2;
 
-void drawOverlay(const char* line1, const char* line2 = nullptr,
-                 int pair = 0)
+void drawOverlay(const char* line1, const char* line2 = nullptr)
 {
-  if (g_color && pair != 0)
-    attron(COLOR_PAIR(pair) | A_BOLD);
+  attron(A_BOLD | A_REVERSE);
   mvaddstr(kMarginY + kOverlayY, kMarginX + kOverlayX, line1);
   if (line2)
     mvaddstr(kMarginY + kOverlayY + 1, kMarginX + kOverlayX, line2);
-  if (g_color && pair != 0)
-    attroff(COLOR_PAIR(pair) | A_BOLD);
+  attroff(A_BOLD | A_REVERSE);
 }
 
 void draw(const Game& game, bool paused, bool quitConfirm)
@@ -149,14 +139,13 @@ void draw(const Game& game, bool paused, bool quitConfirm)
   for (int y = 0; y < kBoardHeight; y++)
     for (int x = 0; x < kBoardWidth; x++)
       if (game.cellAt(y, x) != 0)
-        drawBlock(kMarginY + y + 1, kMarginX + x * 2 + 1, game.cellAt(y, x));
+        drawBlock(kMarginY + y + 1, kMarginX + x * 2 + 1);
 
   int cells[4][2];
   pieceCells(game.currentPiece(), game.currentRotation(), cells);
   for (int c = 0; c < 4; c++)
     drawBlock(kMarginY + game.currentRow() + 1 + cells[c][1],
-              kMarginX + (game.currentCol() + cells[c][0]) * 2 + 1,
-              game.currentPiece() + 1);
+              kMarginX + (game.currentCol() + cells[c][0]) * 2 + 1);
 
   // Right panel, top to bottom: SCORE, LEVEL, LINES, NEXT — equal
   // 4-row boxes with a one-row gutter between them.
@@ -170,15 +159,15 @@ void draw(const Game& game, bool paused, bool quitConfirm)
   drawBox(kMarginY + kBoxY[3], kPanelX, kPanelW, kBoxH, "NEXT", "");
   drawNextPiece(kMarginY + kBoxY[3], kPanelX, game.nextPiece());
 
-  if (paused) drawOverlay("PAUSED", nullptr, 8);
-  if (quitConfirm) drawOverlay("QUIT? (y/n)", nullptr, 8);
+  if (paused) drawOverlay("PAUSED");
+  if (quitConfirm) drawOverlay("QUIT? (y/n)");
   refresh();
 }
 
 void drawGameOver(const Game& game)
 {
   draw(game, false, false);
-  drawOverlay("GAME OVER", "any key: restart, q/Esc: quit", 9);
+  drawOverlay("GAME OVER", "any key: restart, q/Esc: quit");
   refresh();
 }
 
@@ -232,7 +221,12 @@ bool handleKey(Game& game, int ch, bool& paused, bool& quitConfirm,
 
 }  // namespace
 
-void runPlayLoop(Game& game)
+namespace
+{
+
+// Bring the terminal up for gameplay/menu rendering. Shared by the CLI
+// play path and the startup shell so both look identical.
+void initTerminal()
 {
   setlocale(LC_ALL, "");  // UTF-8 locale so the block glyph renders.
   initscr();
@@ -241,6 +235,12 @@ void runPlayLoop(Game& game)
   noecho();
   keypad(stdscr, TRUE);
   curs_set(0);
+}
+
+// Interactive play loop; assumes the terminal is already initialised.
+// Returns when the player quits (q + y, or Esc + y at the prompt).
+void playSession(Game& game)
+{
   timeout(kFrameMs);  // ~60 fps frame loop drives the gravity clock.
 
   bool quit = false;
@@ -276,6 +276,228 @@ void runPlayLoop(Game& game)
 
     if (!paused) game.tick();
     draw(game, paused, quitConfirm);
+  }
+}
+
+// ---- GB-style startup shell (WP7) ----
+
+enum class MenuScreen
+{
+  kMain,
+  kLevel,
+};
+
+// Main-menu entries. NEW GAME leads to the level picker; EXIT leaves.
+const char* const kMainItems[] = {"NEW GAME", "EXIT"};
+const int kMainItemCount = 2;
+
+// Level picker: 0-9 laid out two rows of five (GB A-TYPE convention).
+const int kLevelCols = 5;
+
+// Geometry helpers: centre a w x h box in the current terminal.
+void boxOrigin(int maxy, int maxx, int w, int h, int& y, int& x)
+{
+  y = (maxy - h) / 2;
+  x = (maxx - w) / 2;
+  if (y < 0) y = 0;
+  if (x < 0) x = 0;
+}
+
+void drawMainMenu(int selected)
+{
+  erase();
+  const int maxy = getmaxy(stdscr), maxx = getmaxx(stdscr);
+  const int w = 30, h = 9;
+  int y, x;
+  boxOrigin(maxy, maxx, w, h, y, x);
+  drawBorder(y, x, w, h);
+
+  // Title row, blocky GB feel.
+  const char* title = "T E T R I S";
+  attron(A_BOLD);
+  mvaddstr(y, x + (w - static_cast<int>(std::strlen(title))) / 2, title);
+  attroff(A_BOLD);
+
+  for (int i = 0; i < kMainItemCount; i++)
+  {
+    const int iy = y + 2 + i * 2;
+    attron(A_REVERSE | A_BOLD);
+    if (i != selected)
+      attroff(A_REVERSE);
+    const int len = static_cast<int>(std::strlen(kMainItems[i]));
+    mvaddstr(iy, x + (w - len) / 2, kMainItems[i]);
+    attroff(A_REVERSE | A_BOLD);
+  }
+
+  const char* help = "arrows:move  Enter:ok  q:quit";
+  attron(A_DIM);
+  mvaddstr(y + h - 2, x + (w - static_cast<int>(std::strlen(help))) / 2,
+           help);
+  attroff(A_DIM);
+  refresh();
+}
+
+void drawLevelMenu(int selected)
+{
+  erase();
+  const int maxy = getmaxy(stdscr), maxx = getmaxx(stdscr);
+  const int w = 34, h = 9;
+  int y, x;
+  boxOrigin(maxy, maxx, w, h, y, x);
+  drawBorder(y, x, w, h);
+
+  const char* title = "START LEVEL";
+  attron(A_BOLD);
+  mvaddstr(y, x + (w - static_cast<int>(std::strlen(title))) / 2, title);
+  attroff(A_BOLD);
+
+  for (int i = 0; i <= 9; i++)
+  {
+    const int row = i / kLevelCols, col = i % kLevelCols;
+    const int iy = y + 2 + row * 2;
+    const int ix = x + 3 + col * 6;
+    attron(A_BOLD);
+    if (i == selected)
+      attron(A_REVERSE);
+    mvprintw(iy, ix, " %d ", i);
+    attroff(A_REVERSE | A_BOLD);
+  }
+
+  const char* help = "arrows:move  Enter:start  q:back";
+  attron(A_DIM);
+  mvaddstr(y + h - 2, x + (w - static_cast<int>(std::strlen(help))) / 2,
+           help);
+  attroff(A_DIM);
+  refresh();
+}
+
+}  // namespace
+
+void runPlayLoop(Game& game)
+{
+  initTerminal();
+  playSession(game);
+  endwin();
+}
+
+void runShell()
+{
+  initTerminal();
+
+  MenuScreen screen = MenuScreen::kMain;
+  int selected = 0;   // main-menu cursor
+  int startLevel = 0; // GB default: level 0
+  bool quit = false;
+
+  bool mouseOk = false;
+#ifdef NCURSES_MOUSE_VERSION
+  mousemask(BUTTON1_PRESSED, nullptr);
+  mouseOk = true;
+#endif
+
+  while (!quit)
+  {
+    if (screen == MenuScreen::kMain)
+      drawMainMenu(selected);
+    else
+      drawLevelMenu(selected);
+
+    int ch = getch();
+    if (ch == KEY_MOUSE)
+    {
+      if (!mouseOk)
+        continue;
+      MEVENT me;
+      if (getmouse(&me) != OK)
+        continue;
+      // Click mapping: recompute the same geometry the draw uses.
+      const int maxy = getmaxy(stdscr), maxx = getmaxx(stdscr);
+      if (screen == MenuScreen::kMain)
+      {
+        const int w = 30, h = 9;
+        int y, x;
+        boxOrigin(maxy, maxx, w, h, y, x);
+        for (int i = 0; i < kMainItemCount; i++)
+          if (me.y == y + 2 + i * 2)
+          {
+            selected = i;
+            ch = '\n';  // activate as if Enter was pressed
+          }
+      }
+      else
+      {
+        const int w = 34, h = 9;
+        int y, x;
+        boxOrigin(maxy, maxx, w, h, y, x);
+        for (int i = 0; i <= 9; i++)
+        {
+          const int row = i / kLevelCols, col = i % kLevelCols;
+          if (me.y == y + 2 + row * 2 &&
+              me.x >= x + 3 + col * 6 && me.x < x + 3 + col * 6 + 3)
+          {
+            selected = i;
+            ch = '\n';
+          }
+        }
+      }
+    }
+
+    switch (ch)
+    {
+      case KEY_UP:
+      case KEY_LEFT:
+      case 'k':
+      case 'h':
+        if (screen == MenuScreen::kMain)
+          selected = (selected + kMainItemCount - 1) % kMainItemCount;
+        else
+          selected = (selected + 9) % 10;
+        break;
+      case KEY_DOWN:
+      case KEY_RIGHT:
+      case 'j':
+      case 'l':
+        if (screen == MenuScreen::kMain)
+          selected = (selected + 1) % kMainItemCount;
+        else
+          selected = (selected + 1) % 10;
+        break;
+      case 'q':
+      case 27:  // Esc
+        if (screen == MenuScreen::kLevel)
+        {
+          screen = MenuScreen::kMain;
+          selected = 0;
+        }
+        else
+          quit = true;
+        break;
+      case '\n':
+      case '\r':
+      case KEY_ENTER:
+      case 'a':  // GB A-button convention
+        if (screen == MenuScreen::kMain)
+        {
+          if (selected == 0)  // NEW GAME
+          {
+            screen = MenuScreen::kLevel;
+            selected = startLevel;
+          }
+          else
+            quit = true;  // EXIT
+        }
+        else
+        {
+          // Level chosen: enter gameplay, return to menu on quit.
+          Game game(startLevel);
+          playSession(game);
+          screen = MenuScreen::kMain;
+          selected = 0;
+        }
+        break;
+      default:
+        break;  // KEY_RESIZE and anything else: redraw.
+    }
   }
 
   endwin();
