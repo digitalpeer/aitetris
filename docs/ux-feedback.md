@@ -17,3 +17,19 @@ User verdict: "UI looks much better." Remaining asks:
 
 Constraints unchanged: keymap/GB rules untouched; tests stay green;
 Allman style; e2e_pty.py fall check is glyph-agnostic (keep it so).
+
+## 2026-12-25 (second pass, master — direct commit, user testing now)
+
+Landed on master ahead of the ui-polish WP so the user can play-test:
+- Classic piece colors (256-color palette when available: I cyan, O
+  yellow, T purple, S green, Z red, J blue, L orange; basic-palette
+  fallback), per-piece settled cells (board stores piece+1 already),
+  colored NEXT preview, dim borders, bold panel labels, colored overlays
+  (PAUSED/QUIT? yellow, GAME OVER red).
+- Spacing: 1-row top margin, 2-col left margin, 2-col board-to-panel
+  gutter.
+
+NOTE for the ui-polish WP: master moved — merge/rebase master into
+subharness/ui-polish before working; src/ui.cpp will conflict (both
+sides changed). The GB-faithful layout ask (item 2 above) is still
+open and belongs to that WP.
