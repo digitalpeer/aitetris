@@ -42,6 +42,11 @@ void ensureSession(const std::string& name);
 // rows are small and session-length writes are negligible).
 void appendTrainingRow(const std::string& name, const FeatureRow& row);
 
+// Remove the last appended training row (train-mode undo pairs each
+// Game::popUndo() with this, so an undone placement never enters the
+// dataset). False when the session has no rows or the file is unwritable.
+bool truncateLastTrainingRow(const std::string& name);
+
 // Load all parseable rows of a session ("" when missing/corrupt rows
 // are skipped line-by-line).
 std::vector<FeatureRow> loadTrainingRows(const std::string& name);

@@ -71,7 +71,11 @@ void pieceCells(int piece, int rotation, int out[4][2])
   }
 }
 
-Game::Game(int startLevel)
+Game::Game(int startLevel) : Game(startLevel, std::random_device{}())
+{
+}
+
+Game::Game(int startLevel, unsigned seed)
     : currentPiece_(PieceI),
       currentCol_(0),
       currentRow_(0),
@@ -86,7 +90,7 @@ Game::Game(int startLevel)
       flashPending_(false),
       flashTimer_(0),
       flashCount_(0),
-      rng_(std::random_device{}())
+      rng_(seed)
 {
   for (int y = 0; y < kBoardHeight; y++)
     for (int x = 0; x < kBoardWidth; x++) board_[y][x] = 0;
@@ -221,6 +225,12 @@ void Game::spawnPiece()
 
 void Game::lockPiece()
 {
+  // Train-mode undo: snapshot the state facing this piece before the
+  // board is written (one push per lock; the UI pairs each pop with
+  // removing the session's last training row).
+  if (undoEnabled_)
+    pushUndo();
+
   int cells[4][2];
   pieceCells(currentPiece_, currentRotation_, cells);
   for (int c = 0; c < 4; c++)
@@ -280,6 +290,68 @@ void Game::clearFullRows()
     updateLevel();
   }
   spawnPiece();
+}
+
+void Game::setUndoEnabled(bool enabled)
+{
+  undoEnabled_ = enabled;
+  if (!enabled)
+    undoStack_.clear();
+}
+
+bool Game::canUndo() const
+{
+  return !undoStack_.empty();
+}
+
+void Game::clearUndo()
+{
+  undoStack_.clear();
+}
+
+void Game::pushUndo()
+{
+  if (static_cast<int>(undoStack_.size()) >= kUndoDepth)
+    undoStack_.erase(undoStack_.begin());  // drop the oldest snapshot
+  UndoState st{};
+  for (int y = 0; y < kBoardHeight; y++)
+    for (int x = 0; x < kBoardWidth; x++)
+      st.board[y][x] = board_[y][x];
+  st.piece = currentPiece_;
+  st.col = currentCol_;
+  st.row = currentRow_;
+  st.rotation = currentRotation_;
+  st.nextPiece = nextPiece_;
+  st.score = score_;
+  st.lines = lines_;
+  st.level = level_;
+  undoStack_.push_back(st);
+}
+
+bool Game::popUndo()
+{
+  if (undoStack_.empty())
+    return false;
+  const UndoState st = undoStack_.back();
+  undoStack_.pop_back();
+  for (int y = 0; y < kBoardHeight; y++)
+    for (int x = 0; x < kBoardWidth; x++)
+      board_[y][x] = st.board[y][x];
+  currentPiece_ = st.piece;
+  currentCol_ = st.col;
+  currentRow_ = st.row;
+  currentRotation_ = st.rotation;
+  nextPiece_ = st.nextPiece;
+  score_ = st.score;
+  lines_ = st.lines;
+  level_ = st.level;
+  // Defensive: undo resumes play from a clean, non-flashing state.
+  frameCounter_ = 0;
+  gameOver_ = false;
+  flashPending_ = false;
+  flashCount_ = 0;
+  flashTimer_ = 0;
+  return true;
 }
 
 }  // namespace tetris

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.10)
-project(aitetris CXX)
+project(aitetris C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -29,7 +29,14 @@ add_library(tetris_core STATIC
   src/score_history.cpp
   src/feature_rows.cpp
   src/session.cpp
-  src/c50.cpp)
+  src/c50.cpp
+  src/c50_inproc.cpp
+  src/thirdparty/rulequest/rulequest.c)
+# The vendored RuleQuest sample source is frozen 2002 C code; these
+# suppressions silence its inherent quirks (pointer/int casts, K&R-style
+# parentheses, fall-off-the-end returns) — see its README.md.
+set_source_files_properties(src/thirdparty/rulequest/rulequest.c PROPERTIES
+  COMPILE_FLAGS "-Wno-int-to-pointer-cast -Wno-pointer-to-int-cast -Wno-parentheses -Wno-return-type -Wno-unused-parameter -Wno-maybe-uninitialized -Wno-format-overflow")
 target_include_directories(tetris_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 if(UNIX AND NOT APPLE)
   # forkpty/openpty/login_tty live in libutil on glibc.
@@ -55,6 +62,10 @@ endif()
 add_executable(aitetris src/main.cpp src/ui.cpp)
 target_include_directories(aitetris PRIVATE ${CURSES_INCLUDE_DIRS})
 target_link_libraries(aitetris PRIVATE tetris_core ${CURSES_LIBRARIES})
+
+# Headless golden-dataset generator (heuristic bot -> session CSV).
+add_executable(gen_golden tools/gen_golden.cpp)
+target_link_libraries(gen_golden PRIVATE tetris_core)
 
 enable_testing()
 add_executable(test_game tests/test_game.cpp)

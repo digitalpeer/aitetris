@@ -14,8 +14,23 @@ if [ -d "$SYSROOT/usr/include" ]; then
 fi
 
 mkdir -p build
+# Vendored RuleQuest sample source: one C TU (see
+# src/thirdparty/rulequest/README.md — the suppressions silence its
+# inherent 2002-code quirks, not aitoris issues).
+RQ_WARN=(-Wno-int-to-pointer-cast -Wno-pointer-to-int-cast -Wno-parentheses
+          -Wno-return-type -Wno-unused-parameter -Wno-maybe-uninitialized \
+          -Wno-format-overflow)
+gcc -O2 -Wall -Wextra "${RQ_WARN[@]}" -I src/thirdparty/rulequest \
+  -c src/thirdparty/rulequest/rulequest.c -o build/rulequest.o
 g++ -std=c++17 -O2 -Wall -Wextra "${INCLUDES[@]}" \
   src/main.cpp src/game.cpp src/score_history.cpp src/feature_rows.cpp \
-  src/session.cpp src/c50.cpp src/ui.cpp \
+  src/session.cpp src/c50.cpp src/c50_inproc.cpp src/ui.cpp \
+  build/rulequest.o \
   "${LIBS[@]}" -lutil -o build/aitetris
 echo "built build/aitetris"
+
+# Headless golden-dataset generator (heuristic bot -> session CSV).
+g++ -std=c++17 -O2 -Wall -Wextra "${INCLUDES[@]}" \
+  tools/gen_golden.cpp src/game.cpp src/feature_rows.cpp src/session.cpp \
+  -o build/gen_golden
+echo "built build/gen_golden"

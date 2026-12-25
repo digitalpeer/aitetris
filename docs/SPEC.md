@@ -170,9 +170,14 @@ Single binary, subcommand as first argument:
 2. `aitetris train [--session NAME]` — human plays (same UI/rules); after each
    piece locks, one row is appended to the active session's data file:
    `piece, col0..col9, orientation, horizontal` (see §5). This is the
-   "learn by watching" mode (legacy `watchMode`).
+   "learn by watching" mode (legacy `watchMode`). Train mode also binds
+   `u`: it undoes the last locked piece (board, piece and counters roll
+   back via `Game::popUndo()` and the matching training row is removed via
+   `truncateLastTrainingRow()`), so a misplaced piece never enters the
+   dataset. Undo stack depth: `kUndoDepth` (32).
 3. `aitetris autoplay [--session NAME]` — the C5.0-trained model plays. Per
-   piece: compute features → classify (`predict`) → apply rotation+shift → lock.
+   piece: compute features → classify (in-process; vendored RuleQuest
+   source, see §5) → apply rotation+shift → lock.
    Display the predicted move; `-v` additionally dumps the C5.0 rule report
    (`report` binary) so the educational value is visible.
 
@@ -185,11 +190,21 @@ Legacy modes `w`/`c` from the 2002 CLI map to `train` and (approximately)
   hard dependency. The `contrib/C50Demo_linux.tgz` tarball (already in-repo) is
   extracted by CMake at configure time into the build tree (`build/c50/bin/`);
   extracted binaries are NOT committed (proprietary EULA: no redistribution).
-  Binaries used: `c5.0demo` (train), `predict` (classify), `report` (rules
-  dump). Verified working on dp9 (32-bit static ELF runs on x86_64).
-- **Wrapper:** `c50.{h,cpp}` — the only file that spawns processes; argv-array
-  exec only (no shell, no `system()`). API: `train(rows)`,
-  `classify(features) -> OH label`, `dumpRules(ostream&)`.
+  `c5.0demo` (train) and `report` (rules dump) are run as one-shot
+  subprocesses; verified working on dp9 (32-bit static ELF runs on x86_64).
+  **Classification is in-process** (user decision 2026-12-25): the RuleQuest
+  sample source from `contrib/see5-public.tgz` (See5/C5.0 Release 1.17,
+  vendored verbatim in `src/thirdparty/rulequest/`) is compiled into the
+  binary and `InProcModel` (src/c50_inproc.{h,cpp}) calls its documented
+  API (GetNames/GetTree/Classify) directly — the `predict` binary
+  segfaulted under some gameplay inputs. The legacy pty-driven `predict`
+  path survives behind `AITETRIS_C50_BACKEND=pty`.
+- **Wrapper:** `c50.{h,cpp}` — the only file that spawns processes
+  (training only, since classification moved in-process); argv-array exec
+  only (no shell, no `system()`). API: `train(rows)`,
+  `classify(features) -> OH label`, `dumpRules(ostream&)`. Out-of-domain
+  discrete feature values are clamped to the model's declared domain before
+  classification (the vendored `Error()` exits the process after 10 errors).
 - **Features (attributes):** piece, next piece, 10 column-height attributes
   (0–18), total holes, bumpiness — full schema and rationale in
   `docs/training-schema.md`. Legacy `.data` files remain loadable (their
@@ -226,6 +241,17 @@ sessions/
 - `train` and `autoplay` accept `--session NAME` to override the active set for
   one run. Missing/empty session ⇒ empty training set ⇒ graceful fallback
   (C5.0 majority class / majority label), not a crash.
+- **Golden dataset:** `tools/gen_golden.cpp` (built as `build/gen_golden` by
+  both build.sh and CMake) plays complete games headlessly with a greedy
+  heuristic (penalises holes/bumpiness/height, rewards line clears) using
+  only the public Game API, and records one row per locked piece through the
+  normal session mechanism — an instant training set with no human recording.
+  Usage: `build/gen_golden [session-name] [target-rows] [seed] [max-games]`
+  (defaults: `golden 450 20261225 24`; deterministic per seed, rewritten
+  from scratch each run). A generated copy is committed as
+  `data/golden-training.csv`; install it with
+  `mkdir -p sessions/golden && cp data/golden-training.csv sessions/golden/training.csv`
+  (or just run the generator).
 
 ## 7. Build spec (CMake)
 

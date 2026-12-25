@@ -174,3 +174,31 @@ TEST_CASE("recorder appends one row per locked piece")
     REQUIRE(row.lines <= 4);
   }
 }
+TEST_CASE("truncateLastTrainingRow removes the newest row")
+{
+  setenv("AITETRIS_SESSIONS", freshRoot("truncate").c_str(), 1);
+
+  // Empty session: nothing to remove.
+  REQUIRE_FALSE(tetris::truncateLastTrainingRow("trunc"));
+
+  for (int i = 0; i < 3; i++)
+  {
+    tetris::FeatureRow row;
+    row.piece = i;
+    row.next = i + 1;
+    row.hcol = i;
+    tetris::appendTrainingRow("trunc", row);
+  }
+  REQUIRE(tetris::loadTrainingRows("trunc").size() == 3);
+
+  REQUIRE(tetris::truncateLastTrainingRow("trunc"));
+  auto rows = tetris::loadTrainingRows("trunc");
+  REQUIRE(rows.size() == 2);
+  REQUIRE(rows.back().piece == 1);  // the piece==2 row is gone
+
+  REQUIRE(tetris::truncateLastTrainingRow("trunc"));
+  REQUIRE(tetris::loadTrainingRows("trunc").size() == 1);
+  REQUIRE(tetris::truncateLastTrainingRow("trunc"));
+  REQUIRE(tetris::loadTrainingRows("trunc").empty());
+  REQUIRE_FALSE(tetris::truncateLastTrainingRow("trunc"));
+}

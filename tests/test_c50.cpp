@@ -163,7 +163,7 @@ TEST_CASE("trainC50 sampling is reproducible")
   REQUIRE(la == lb);
 }
 
-TEST_CASE("Predictor round-trips classes over the pty protocol")
+TEST_CASE("Predictor round-trips classes (default backend: in-process)")
 {
   tetris::C50Tools tools;
   std::string err;
@@ -180,6 +180,7 @@ TEST_CASE("Predictor round-trips classes over the pty protocol")
 
   tetris::Predictor pred(tools, dir, "model");
   REQUIRE(pred.alive());
+  REQUIRE_FALSE(pred.usingPty());  // default backend is in-process
   for (int i = 0; i < 50; i++)
   {
     tetris::FeatureRow row = makeRow(i % 7, 0, 0);
@@ -190,6 +191,144 @@ TEST_CASE("Predictor round-trips classes over the pty protocol")
     REQUIRE(cls[1] >= '0');
     REQUIRE(cls[1] <= '9');
   }
+
+  // Out-of-domain discrete values are clamped to the model's declared
+  // domain instead of reaching the classifier (which would Error() and,
+  // after 10 errors, exit the process).
+  for (int i = 0; i < 10; i++)
+  {
+    tetris::FeatureRow row = makeRow(99, 99, 99);
+    std::string cls = pred.classify(row);
+    REQUIRE(cls.size() == 2);
+    REQUIRE(pred.alive());
+  }
+}
+
+TEST_CASE("Predictor legacy pty backend still works on request")
+{
+  tetris::C50Tools tools;
+  std::string err;
+  if (!tetris::findC50Tools(tools, err))
+    SKIP("C5.0 binaries not found: " + err);
+  if (tools.predict.empty())
+    SKIP("predict binary not found");
+
+  setenv("AITETRIS_C50_BACKEND", "pty", 1);
+  struct UnsetEnv
+  {
+    ~UnsetEnv()
+    {
+      unsetenv("AITETRIS_C50_BACKEND");
+    }
+  } guard;
+
+  std::string dir = freshDir("/tmp/aitetris-test-c50-pty-backend");
+  std::vector<tetris::FeatureRow> rows;
+  for (int i = 0; i < 200; i++)
+    rows.push_back(makeRow(i % 7, i % 4, i % 10));
+
+  auto res = tetris::trainC50(tools, rows, dir, "model");
+  REQUIRE(res.ok);
+
+  tetris::Predictor pred(tools, dir, "model");
+  REQUIRE(pred.alive());
+  REQUIRE(pred.usingPty());
+  std::string cls = pred.classify(makeRow(0, 0, 0));
+  REQUIRE(cls.size() == 2);
+  REQUIRE(cls[0] >= '0');
+  REQUIRE(cls[0] <= '9');
+  REQUIRE(cls[1] >= '0');
+  REQUIRE(cls[1] <= '9');
+}
+
+TEST_CASE("InProcModel reload cycle is safe")
+{
+  tetris::C50Tools tools;
+  std::string err;
+  if (!tetris::findC50Tools(tools, err))
+    SKIP("C5.0 binaries not found: " + err);
+
+  std::string dir = freshDir("/tmp/aitetris-test-c50-reload");
+  std::vector<tetris::FeatureRow> rows;
+  for (int i = 0; i < 200; i++)
+    rows.push_back(makeRow(i % 7, i % 4, i % 10));
+
+  auto res = tetris::trainC50(tools, rows, dir, "model");
+  REQUIRE(res.ok);
+
+  // load -> release -> load -> load again: FreeGlobals/GetNames must
+  // leave the parser state reusable (no double-free, no stale trees).
+  for (int cycle = 0; cycle < 3; cycle++)
+  {
+    tetris::InProcModel model;
+    REQUIRE(model.load(dir, "model"));
+    REQUIRE(model.loaded());
+    REQUIRE(model.attrCount() > 0);
+    std::vector<std::string> values(model.attrCount(), "0");
+    REQUIRE(model.classify(values).size() == 2);
+    model.release();
+    REQUIRE_FALSE(model.loaded());
+    REQUIRE(model.classify(values).empty());
+  }
+}
+
+TEST_CASE("InProcModel with missing files is inert")
+{
+  tetris::InProcModel model;
+  REQUIRE_FALSE(model.load("/tmp/aitetris-test-c50-nonexistent-inproc",
+                          "model"));
+  REQUIRE_FALSE(model.loaded());
+  REQUIRE(model.attrCount() == 0);
+  REQUIRE(model.classify({"0"}).empty());
+  model.release();  // idempotent on an inert model
+}
+
+TEST_CASE("h columns are declared [ordered] and the model still trains")
+{
+  tetris::C50Tools tools;
+  std::string err;
+  if (!tetris::findC50Tools(tools, err))
+    SKIP("C5.0 binaries not found: " + err);
+
+  std::string dir = freshDir("/tmp/aitetris-test-c50-ordered");
+  std::vector<tetris::FeatureRow> rows;
+  for (int i = 0; i < 200; i++)
+  {
+    tetris::FeatureRow row = makeRow(i % 7, i % 4, i % 10);
+    // Vary the per-column heights so the h0..h9 columns exist and get
+    // the [ordered] declaration (ordinal range splits).
+    for (int c = 0; c < 10; c++) row.heights[c] = (i + c) % 5;
+    rows.push_back(row);
+  }
+
+  auto res = tetris::trainC50(tools, rows, dir, "model");
+  REQUIRE(res.ok);
+
+  // The .names file declares the height columns as [ordered]; piece/next
+  // stay unordered (nominal codes).
+  {
+    std::ifstream in(dir + "/model.names");
+    REQUIRE(in.good());
+    int ordered = 0;
+    std::string line;
+    while (std::getline(in, line))
+    {
+      if (line.find(": [ordered] ") != std::string::npos)
+        ordered++;
+      if (line.rfind("piece:", 0) == 0)
+        REQUIRE(line.find("[ordered]") == std::string::npos);
+      if (line.rfind("next:", 0) == 0)
+        REQUIRE(line.find("[ordered]") == std::string::npos);
+    }
+    // Some height columns varied and must carry the declaration.
+    REQUIRE(ordered >= 1);
+  }
+
+  // Classification still works with the ordered declaration in place.
+  tetris::InProcModel model;
+  REQUIRE(model.load(dir, "model"));
+  std::vector<std::string> values(model.attrCount(), "0");
+  REQUIRE(model.classify(values).size() == 2);
 }
 
 TEST_CASE("Predictor with a missing model is inert")

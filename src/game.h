@@ -7,6 +7,7 @@
 
 #include <functional>
 #include <random>
+#include <vector>
 
 namespace tetris
 {
@@ -20,6 +21,10 @@ constexpr long kScoreCap = 999999;
 // GB line-clear flash: completed rows blink for this many engine frames
 // (~59.73 fps) before they actually clear. The game is paused meanwhile.
 constexpr int kFlashFrames = 12;
+
+// Train-mode undo stack depth (user request 2026-12-25): one snapshot
+// per locked piece, oldest entries dropped past the cap.
+constexpr int kUndoDepth = 32;
 
 // Clamp a player-chosen start level to the GB A-TYPE range 0..9.
 inline int clampStartLevel(int level)
@@ -51,6 +56,10 @@ class Game
 {
  public:
   explicit Game(int startLevel = 0);
+  // Deterministic-rng construction (tests/tools): the rng is seeded
+  // before the first piece is drawn, so the whole piece sequence is
+  // reproducible. The one-arg form seeds from random_device (gameplay).
+  Game(int startLevel, unsigned seed);
 
   // Deterministic RNG for unit tests.
   void setSeed(unsigned seed);
@@ -137,10 +146,22 @@ class Game
   }
   void debugSetCurrent(int piece, int col, int row, int rotation);
 
+  // Train-mode undo (user request 2026-12-25): while enabled, every
+  // locked piece pushes a capped state snapshot (board, active piece,
+  // next piece, score/lines/level) taken before the board is written.
+  // The UI enables this in train mode only and pairs each successful
+  // popUndo() with removing the session's last training row, so an
+  // undone placement never enters the dataset.
+  void setUndoEnabled(bool enabled);
+  bool canUndo() const;
+  bool popUndo();
+  void clearUndo();
+
  private:
   void spawnPiece();
   void lockPiece();
   void clearFullRows();
+  void pushUndo();
   bool fits(int piece, int col, int row, int rotation) const;
   bool tryMove(int dCol, int dRow);
   bool tryRotate(int direction);
@@ -165,6 +186,17 @@ class Game
   int flashRows_[4];
   int flashCount_;
   std::mt19937 rng_;
+
+  // Train-mode undo (see setUndoEnabled).
+  struct UndoState
+  {
+    int board[kBoardHeight][kBoardWidth];
+    int piece, col, row, rotation;
+    int nextPiece;
+    int score, lines, level;
+  };
+  std::vector<UndoState> undoStack_;
+  bool undoEnabled_ = false;
 };
 
 }  // namespace tetris

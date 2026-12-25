@@ -256,3 +256,84 @@ TEST_CASE("spawn and game over")
 
 }  // namespace
 
+
+TEST_CASE("train-mode undo restores board and counters")
+{
+  tetris::Game game(0, 987654321u);  // seeded ctor: reproducible pieces
+  game.setUndoEnabled(true);
+  REQUIRE_FALSE(game.canUndo());
+
+  // Drop pieces by spawn-count: each lock spawns exactly one successor.
+  int spawns = 0;
+  game.onSpawn = [&](const tetris::Game&) { spawns++; };
+  auto dropOne = [&]() {
+    const int before = spawns;
+    int guard = 0;
+    while (!game.isGameOver() && spawns == before && guard++ < 64)
+    {
+      if (game.flashing())
+      {
+        game.tick();
+        continue;
+      }
+      game.softDrop();
+    }
+  };
+
+  for (int i = 0; i < 3; i++)
+    dropOne();
+  REQUIRE(spawns == 3);
+  REQUIRE(game.canUndo());
+
+  // Snapshot the state facing piece #4, then lock piece #4 and undo it.
+  std::vector<std::vector<int>> board;
+  for (int y = 0; y < tetris::kBoardHeight; y++)
+  {
+    std::vector<int> row;
+    for (int x = 0; x < tetris::kBoardWidth; x++)
+      row.push_back(game.cellAt(y, x));
+    board.push_back(row);
+  }
+  const int scoreBefore = game.score();
+  const int linesBefore = game.lines();
+
+  dropOne();
+  REQUIRE(spawns == 4);
+  REQUIRE(game.popUndo());
+  for (int y = 0; y < tetris::kBoardHeight; y++)
+    for (int x = 0; x < tetris::kBoardWidth; x++)
+      REQUIRE(game.cellAt(y, x) == board[static_cast<size_t>(y)][static_cast<size_t>(x)]);
+  // Score: the undone piece's soft-drop points were earned while it
+  // fell, so they legitimately remain (score is not a training
+  // feature). Lines and the board roll back exactly.
+  REQUIRE(game.score() >= scoreBefore);
+  REQUIRE(game.lines() == linesBefore);
+  REQUIRE_FALSE(game.isGameOver());
+
+  // The stack drains to empty (4 locks pushed 4 snapshots; one was
+  // popped above); popUndo() then reports false.
+  REQUIRE(game.popUndo());
+  REQUIRE(game.popUndo());
+  REQUIRE(game.popUndo());
+  REQUIRE_FALSE(game.canUndo());
+  REQUIRE_FALSE(game.popUndo());
+
+  // Undo disabled: no snapshots are ever taken.
+  tetris::Game plain(0, 1u);
+  plain.setUndoEnabled(false);
+  int pSpawns = 0;
+  plain.onSpawn = [&](const tetris::Game&) { pSpawns++; };
+  int guard = 0;
+  while (!plain.isGameOver() && pSpawns == 0 && guard++ < 64)
+  {
+    if (plain.flashing())
+    {
+      plain.tick();
+      continue;
+    }
+    plain.softDrop();
+  }
+  REQUIRE(pSpawns == 1);
+  REQUIRE_FALSE(plain.canUndo());
+  REQUIRE_FALSE(plain.popUndo());
+}

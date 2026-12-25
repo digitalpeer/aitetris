@@ -1,25 +1,27 @@
-// c50.h — C5.0 demo subprocess wrapper (SPEC §5).
-//
-// The ONLY file that spawns processes; argv-array exec only (no shell, no
-// system()). C5.0 is a hard runtime dependency (user decision 2026-12-24).
+// c50.h — C5.0 training subprocess + classification (SPEC §5).
 //
 // Training: feature rows -> <stem>.data + <stem>.names -> c5.0demo -f <stem>
 // -> <stem>.tree. The demo build caps training at 400 cases; rows are
 // uniformly sampled down (fixed seed, reproducible) when larger. Constant-
 // valued feature columns are dropped: C5.0 rejects single-valued attributes.
 //
-// Classification: the `predict` binary is interactive-only (prompts one
-// attribute per line, tree traversal order). Predictor keeps ONE predict
-// process alive for a whole session and drives its prompt protocol over a
-// pty (verified: prompts are unbuffered on a tty; piping block-buffers
-// them). Responses are matched by attribute name, so traversal order does
-// not matter.
+// Classification (user decision 2026-12-25): IN-PROCESS by default —
+// the vendored RuleQuest sample source (src/thirdparty/rulequest/) is
+// linked directly and InProcModel walks the trees in-process, because
+// the `predict` binary segfaulted under some gameplay inputs. The legacy
+// pty-driven `predict` path remains behind AITETRIS_C50_BACKEND=pty.
+// Out-of-domain discrete values are clamped to the model's declared
+// domain before classification (an undeclared value would make the
+// vendored classifier Error() -> exit() after 10 errors).
 #ifndef TETRIS_C50_H
 #define TETRIS_C50_H
 
+#include <map>
 #include <ostream>
 #include <string>
 #include <vector>
+
+#include "c50_inproc.h"
 
 namespace tetris
 {
@@ -32,10 +34,12 @@ struct C50Tools
   std::string predict;  // classifier binary path
 };
 
-// Locate the C5.0 binaries. Search order: $AITETRIS_C50_DIR, the c50/bin
-// directory next to the running executable (CMake extracts the tarball
-// there), $HOME/.aitetris/c50/bin, then $PATH. Returns false + err when
-// not found.
+// Locate the C5.0 tools. c5.0demo (trainer) is REQUIRED; predict is
+// optional — only the legacy pty backend (AITETRIS_C50_BACKEND=pty)
+// needs it, the default in-process classifier does not. Search order:
+// $AITETRIS_C50_DIR, the c50/bin directory next to the running
+// executable (CMake extracts the tarball there), $HOME/.aitetris/c50/bin,
+// then $PATH. Returns false + err when the trainer is not found.
 bool findC50Tools(C50Tools& tools, std::string& err);
 
 // C5.0 demo training-case cap (verified: "cannot process more than 400
@@ -64,9 +68,12 @@ void dumpRules(const std::string& rulesPath, std::ostream& out);
 // Most frequent OH class string of the rows; "" when there are none.
 std::string majorityClass(const std::vector<FeatureRow>& rows);
 
-// Long-lived `predict -f <stem>` session, driven over a pty. One process
-// for a whole autoplay session; classify() degrades to "" (caller falls
-// back to the majority class) if the child dies or stalls.
+// Classifies one row against <dir>/<stem>.{names,tree}. Default backend:
+// in-process (InProcModel over the vendored RuleQuest source). With
+// AITETRIS_C50_BACKEND=pty: one `predict -f <stem>` process kept alive
+// for a whole session and driven over a pty. classify() degrades to ""
+// (caller falls back to the majority class) if the model is unavailable
+// or the child dies/stalls.
 class Predictor
 {
  public:
@@ -77,19 +84,29 @@ class Predictor
 
   bool alive() const
   {
-    return pid_ > 0;
+    return usePty_ ? pid_ > 0 : inproc_.loaded();
+  }
+
+  // True when the legacy pty-driven `predict` backend is active
+  // (AITETRIS_C50_BACKEND=pty); false = in-process classification.
+  bool usingPty() const
+  {
+    return usePty_;
   }
 
   // Classify one row -> OH class string ("00".."39"); "" on failure.
   std::string classify(const FeatureRow& row);
 
  private:
-  void markDead();
+  void markDead(const char* why);
   std::string valueFor(const std::string& attr, const FeatureRow& row) const;
 
+  bool usePty_ = false;
   pid_t pid_ = -1;
   int master_ = -1;
   std::vector<std::string> attrs_;  // attribute names, .names order
+  std::map<std::string, std::vector<int>> domains_;  // declared values
+  InProcModel inproc_;               // default backend
   std::string buf_;                 // partial reads from the pty
 };
 

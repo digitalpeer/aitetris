@@ -27,6 +27,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <random>
 #include <sstream>
@@ -63,6 +64,15 @@ constexpr int kFeatureColCount = 14;
 bool isContinuousCol(const std::string& name)
 {
   return name == "holes" || name == "bump";
+}
+
+// Columns declared "[ordered]" in .names: the h0..h9 column heights are
+// naturally ordinal, so C5.0 may use binary range splits (h4 <= 2) instead
+// of set-membership tests. piece/next stay unordered (nominal codes).
+bool isOrderedCol(const std::string& name)
+{
+  return name.size() == 2 && name[0] == 'h' && name[1] >= '0' &&
+         name[1] <= '9';
 }
 
 int featureValue(const std::string& attr, const FeatureRow& row)
@@ -170,10 +180,11 @@ bool findC50Tools(C50Tools& tools, std::string& err)
 
   for (const auto& d : dirs)
   {
-    if (execBit(d + "/c5.0demo") && execBit(d + "/predict"))
+    if (execBit(d + "/c5.0demo"))
     {
       tools.c50demo = d + "/c5.0demo";
-      tools.predict = d + "/predict";
+      // predict is optional: only the legacy pty backend uses it.
+      if (execBit(d + "/predict")) tools.predict = d + "/predict";
       return true;
     }
   }
@@ -187,16 +198,16 @@ bool findC50Tools(C50Tools& tools, std::string& err)
     while (std::getline(ss, entry, ':'))
     {
       if (entry.empty()) continue;
-      if (execBit(entry + "/c5.0demo") && execBit(entry + "/predict"))
+      if (execBit(entry + "/c5.0demo"))
       {
         tools.c50demo = entry + "/c5.0demo";
-        tools.predict = entry + "/predict";
+        if (execBit(entry + "/predict")) tools.predict = entry + "/predict";
         return true;
       }
     }
   }
 
-  err = "C5.0 binaries not found (searched $AITETRIS_C50_DIR, " + ed +
+  err = "C5.0 trainer not found (searched $AITETRIS_C50_DIR, " + ed +
         "/c50/bin, $HOME/.aitetris/c50/bin, $PATH). Extract "
         "contrib/C50Demo_linux.tgz with --strip-components=2 into "
         "$HOME/.aitetris/c50.";
@@ -292,6 +303,8 @@ TrainResult trainC50(const C50Tools& tools, const std::vector<FeatureRow>& rows,
       }
       else
       {
+        // Ordinal columns get [ordered] so C5.0 may use range splits.
+        if (isOrderedCol(cols[c])) names << "[ordered] ";
         const auto& vals = colValues[c];
         for (size_t v = 0; v < vals.size(); v++)
         {
@@ -376,16 +389,38 @@ std::string Predictor::valueFor(const std::string& attr, const FeatureRow& row) 
 {
   int v = featureValue(attr, row);
   if (v < 0) return "";
+  // Clamp to the model's declared domain: an out-of-domain discrete value
+  // would make the classifier report BADATTVAL (and the vendored Error()
+  // exits the process after 10 errors). Gameplay can exceed the training
+  // range (e.g. a stack column deeper than any trained case); we snap to
+  // the nearest declared value — "treat as deepest observed".
+  auto it = domains_.find(attr);
+  if (it != domains_.end())
+  {
+    const std::vector<int>& vals = it->second;
+    if (!vals.empty())
+    {
+      if (v <= vals.front())
+        v = vals.front();
+      else if (v >= vals.back())
+        v = vals.back();
+      else
+      {
+        auto up = std::lower_bound(vals.begin(), vals.end(), v);
+        const int lo = *std::prev(up), hi = *up;
+        v = (v - lo <= hi - v) ? lo : hi;
+      }
+    }
+  }
   return std::to_string(v);
 }
 
 Predictor::Predictor(const C50Tools& tools, const std::string& dir, const std::string& stem)
 {
-  if (tools.predict.empty()) return;
-
   // Attribute names come from the generated .names file (single source
   // of truth): skip comment lines, then the first content line is the
   // class-value list, the rest are "name: values" attribute lines.
+  // Discrete value lists are kept for out-of-domain clamping (valueFor).
   {
     std::ifstream in(dir + "/" + stem + ".names");
     std::string line;
@@ -401,10 +436,44 @@ Predictor::Predictor(const C50Tools& tools, const std::string& dir, const std::s
       }
       size_t colon = t.find(':');
       if (colon == std::string::npos) continue;
-      attrs_.push_back(trimSpace(t.substr(0, colon)));
+      std::string name = trimSpace(t.substr(0, colon));
+      std::string rest = trimSpace(t.substr(colon + 1));
+      attrs_.push_back(name);
+      // Rest is "continuous" or a comma-separated value list, optionally
+      // prefixed "[ordered] " (ordinal columns; see isOrderedCol).
+      if (rest.rfind("[ordered]", 0) == 0)
+        rest = trimSpace(rest.substr(std::string("[ordered]").size()));
+      if (rest != "continuous" && !rest.empty())
+      {
+        std::vector<int> vals;
+        std::istringstream vs(rest);
+        std::string tok;
+        while (std::getline(vs, tok, ','))
+        {
+          tok = trimSpace(tok);
+          if (!tok.empty()) vals.push_back(std::atoi(tok.c_str()));
+        }
+        std::sort(vals.begin(), vals.end());
+        if (!vals.empty()) domains_[name] = vals;
+      }
     }
   }
   if (attrs_.empty()) return;
+
+  // Backend selection (user decision 2026-12-25): in-process classification
+  // is the default; AITETRIS_C50_BACKEND=pty restores the legacy
+  // pty-driven `predict` subprocess path.
+  const char* be = getenv("AITETRIS_C50_BACKEND");
+  usePty_ = (be != nullptr && std::string(be) == "pty");
+
+  if (!usePty_)
+  {
+    if (!inproc_.load(dir, stem))
+      markDead("in-proc model load failed");
+    return;
+  }
+
+  if (tools.predict.empty()) return;
 
   int master = -1, slave = -1;
   if (openpty(&master, &slave, nullptr, nullptr, nullptr) != 0) return;
@@ -455,8 +524,15 @@ Predictor::~Predictor()
   master_ = -1;
 }
 
-void Predictor::markDead()
+void Predictor::markDead(const char* why)
 {
+  if (getenv("AITETRIS_AUTOPLAY_TRACE"))
+    std::fprintf(stderr, "predictor: dead (%s)\n", why);
+  if (!usePty_)
+  {
+    inproc_.release();  // idempotent; inert from here on
+    return;
+  }
   if (pid_ > 0)
   {
     kill(pid_, SIGKILL);
@@ -471,13 +547,32 @@ void Predictor::markDead()
 
 std::string Predictor::classify(const FeatureRow& row)
 {
+  if (!usePty_)
+  {
+    // In-process backend: build the case line in .names attribute order.
+    if (!inproc_.loaded()) return "";
+    std::vector<std::string> vals;
+    vals.reserve(attrs_.size());
+    for (const auto& a : attrs_)
+    {
+      std::string v = valueFor(a, row);
+      if (v.empty())
+      {
+        markDead("unmodeled attribute");  // tree asks for something we don't model
+        return "";
+      }
+      vals.push_back(std::move(v));
+    }
+    return inproc_.classify(vals);
+  }
+
   if (pid_ <= 0 || master_ < 0) return "";
 
   // Child died on its own?
   int status;
   if (waitpid(pid_, &status, WNOHANG) == pid_)
   {
-    markDead();
+    markDead("child exited");
     return "";
   }
 
@@ -492,7 +587,7 @@ std::string Predictor::classify(const FeatureRow& row)
     int pr = poll(&pfd, 1, 20);
     if (pr < 0)
     {
-      markDead();
+      markDead("poll error");
       return "";
     }
     if (pr > 0)
@@ -501,7 +596,18 @@ std::string Predictor::classify(const FeatureRow& row)
       ssize_t n = read(master_, tmp, sizeof(tmp));
       if (n <= 0)
       {
-        markDead();  // EIO: the pty slave is gone
+        int st = 0;
+        if (waitpid(pid_, &st, WNOHANG) == pid_ &&
+            getenv("AITETRIS_AUTOPLAY_TRACE"))
+        {
+          if (WIFSIGNALED(st))
+            std::fprintf(stderr, "predictor: child killed by signal %d\n",
+                         WTERMSIG(st));
+          else if (WIFEXITED(st))
+            std::fprintf(stderr, "predictor: child exit code %d\n",
+                         WEXITSTATUS(st));
+        }
+        markDead("pty EIO");  // EIO: the pty slave is gone
         return "";
       }
       buf_.append(tmp, static_cast<size_t>(n));
@@ -526,14 +632,14 @@ std::string Predictor::classify(const FeatureRow& row)
           std::string value = valueFor(a, row);
           if (value.empty())
           {
-            markDead();  // tree asks for something we don't model
+            markDead("unmodeled attribute");  // tree asks for something we don't model
             return "";
           }
           value += '\n';
           ssize_t w = write(master_, value.data(), value.size());
           if (w < 0)
           {
-            markDead();
+            markDead("write error");
             return "";
           }
           buf_.clear();  // prompt consumed
@@ -571,7 +677,7 @@ std::string Predictor::classify(const FeatureRow& row)
             buf_.erase(0, tail + 9);  // consume through "[r,n,q]: "
             if (write(master_, "n\n", 2) < 0)
             {
-              markDead();
+              markDead("retry write failed");
               return "";
             }
             return cls;
@@ -581,7 +687,7 @@ std::string Predictor::classify(const FeatureRow& row)
     }
   }
 
-  markDead();  // stalled
+  markDead("5s stall");  // stalled
   return "";
 }
 

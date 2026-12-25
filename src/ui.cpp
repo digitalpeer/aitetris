@@ -58,6 +58,11 @@ const char* const kPieceGlyphs[kPieceCount] = {
 // Color pairs beyond 1 are reserved for future extra-stats UI only.
 bool g_color = false;
 
+// Current-mode label (user request 2026-12-25): drawn embedded in the
+// board's top border during train/autoplay modes; empty = normal play
+// (nothing shown). Set by runTrainLoop/runAutoplayLoop, cleared after.
+std::string g_modeLabel;
+
 void initColors()
 {
   if (!has_colors())
@@ -188,6 +193,22 @@ void draw(const Game& game, bool paused, bool quitConfirm)
   // columns wide (board col x -> cols 2x+1..2x+2). Board cells store
   // piece+1, so every piece type keeps its own dithered texture.
   drawBorder(oy, ox, kBoardWidth * 2 + 2, kBoardHeight + 2);
+
+  // Mode indicator (user request 2026-12-25): embedded in the board's
+  // top border like the panel box labels; reverse video so it is visible
+  // on monochrome terminals regardless of the bold-colour theme. Normal
+  // play leaves g_modeLabel empty -> nothing drawn.
+  if (!g_modeLabel.empty())
+  {
+    const int bw = kBoardWidth * 2 + 2;
+    std::string label = g_modeLabel;
+    if (static_cast<int>(label.size()) > bw - 2)
+      label.resize(static_cast<size_t>(bw - 2));
+    attron(A_BOLD | A_REVERSE);
+    mvaddstr(oy, ox + (bw - static_cast<int>(label.size())) / 2, label.c_str());
+    attroff(A_BOLD | A_REVERSE);
+  }
+
   for (int y = 0; y < kBoardHeight; y++)
   {
     const bool blink = game.flashing() && game.rowFlashing(y);
@@ -338,6 +359,11 @@ void playSession(Game& game, SessionRecorder* rec = nullptr)
 {
   timeout(kFrameMs);  // ~60 fps frame loop drives the gravity clock.
 
+  // Train mode only: 'u' undoes the last locked piece (board, counters
+  // and the session's last training row — see Game::setUndoEnabled).
+  if (rec != nullptr)
+    game.setUndoEnabled(true);
+
   bool quit = false;
   bool paused = false;
   bool quitConfirm = false;
@@ -347,8 +373,19 @@ void playSession(Game& game, SessionRecorder* rec = nullptr)
     int ch = getch();
     while (ch != ERR)
     {
-      quit = handleKey(game, ch, paused, quitConfirm, quit);
-      if (quit) break;
+      if (ch == 'u' && rec != nullptr && !paused && !quitConfirm &&
+          game.canUndo())
+      {
+        // Undo the last placement: restore the board/counters and drop
+        // the matching training row so the dataset never keeps it.
+        game.popUndo();
+        truncateLastTrainingRow(rec->name());
+      }
+      else
+      {
+        quit = handleKey(game, ch, paused, quitConfirm, quit);
+        if (quit) break;
+      }
       ch = getch();
     }
     if (quit) break;
@@ -370,7 +407,10 @@ void playSession(Game& game, SessionRecorder* rec = nullptr)
       }
       game = Game(game.startLevel());  // Restart keeps the chosen level.
       if (rec != nullptr)
+      {
         rec->attach(game);  // move-assignment cleared the observer hooks
+        game.setUndoEnabled(true);  // ... and the undo stack is fresh
+      }
       paused = false;
       quitConfirm = false;
       savedThisGame = false;
@@ -430,11 +470,13 @@ void drawMainMenu(int selected)
   boxOrigin(maxy, maxx, w, h, y, x);
   drawBorder(y, x, w, h);
 
-  // Title row, blocky GB feel.
+  // Title row, blocky GB feel. Reverse video: bold alone is invisible on
+  // terminals whose bold maps to the background colour (user report
+  // 2026-12-25).
   const char* title = "A I T E T R I S";  // user request 2026-12-25
-  attron(A_BOLD);
+  attron(A_BOLD | A_REVERSE);
   mvaddstr(y, x + (w - static_cast<int>(std::strlen(title))) / 2, title);
-  attroff(A_BOLD);
+  attroff(A_BOLD | A_REVERSE);
 
   for (int i = 0; i < kMainItemCount; i++)
   {
@@ -465,9 +507,9 @@ void drawLevelMenu(int selected)
   drawBorder(y, x, w, h);
 
   const char* title = "START LEVEL";
-  attron(A_BOLD);
+  attron(A_BOLD | A_REVERSE);
   mvaddstr(y, x + (w - static_cast<int>(std::strlen(title))) / 2, title);
-  attroff(A_BOLD);
+  attroff(A_BOLD | A_REVERSE);
 
   for (int i = 0; i <= 9; i++)
   {
@@ -626,9 +668,11 @@ void runShell()
 void runTrainLoop(Game& game, const std::string& sessionName)
 {
   initTerminal();
+  g_modeLabel = "TRAINING: " + sessionName;
   SessionRecorder rec(sessionName);
   rec.attach(game);
   playSession(game, &rec);
+  g_modeLabel.clear();
   endwin();
 }
 
@@ -661,7 +705,9 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose)
     {
       predictor.reset(new Predictor(tools, sessionDir(sessionName), "model"));
       modelNote = "model trained on " + std::to_string(train.casesUsed) +
-                  " cases (rules: " + rulesTxtPath(sessionName) + ")";
+                  " cases, backend=" +
+                  (predictor->usingPty() ? "pty" : "inproc") +
+                  " (rules: " + rulesTxtPath(sessionName) + ")";
     }
     else
     {
@@ -683,6 +729,12 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose)
     std::getchar();  // keep the dump readable before ncurses takes over
   }
   initTerminal();
+  g_modeLabel = "AUTOPLAY: " + sessionName;
+
+  // AITETRIS_AUTOPLAY_TRACE=1 logs one line per piece to stderr: the
+  // predicted class and the goal actually applied, plus the real placement
+  // at lock. Diagnostic aid for autoplay-quality investigations.
+  const bool trace = getenv("AITETRIS_AUTOPLAY_TRACE") != nullptr;
 
   // ---- Per-piece goal state, driven by the spawn hook ----
   int goalOrient = 0;
@@ -726,12 +778,29 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose)
     goalOrient = a;
     goalHcol = b;
     newPiece = true;
+    if (trace)
+      std::fprintf(stderr,
+                   "spawn piece=%d next=%d cls=%s predictor=%d "
+                   "goalOrient=%d goalHcol=%d\n",
+                   g.currentPiece(), g.nextPiece(), cls.c_str(),
+                   predictor ? (int)predictor->alive() : -1, goalOrient,
+                   goalHcol);
   };
 
   auto attachHooks = [&]()
   {
     game.onSpawn = [&](const Game& g) { applyGoal(g); };
-    game.onLock = nullptr;  // autoplay does not record
+    if (trace)
+      game.onLock = [&](int piece, int col, int rotation, int rows)
+      {
+        std::fprintf(stderr,
+                     "lock piece=%d col=%d rot=%d orient=%d hcol=%d rows=%d\n",
+                     piece, col, rotation,
+                     orientClass(piece, rotation),
+                     leftEdgeColumn(piece, col, rotation), rows);
+      };
+    else
+      game.onLock = nullptr;  // autoplay does not record
   };
 
   timeout(kFrameMs);
@@ -822,6 +891,7 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose)
 
   if (!savedThisGame)
     saveScoreHistory(game, "autoplay");
+  g_modeLabel.clear();
   endwin();
 }
 

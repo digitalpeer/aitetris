@@ -145,6 +145,26 @@ void appendTrainingRow(const std::string& name, const FeatureRow& row)
   std::fclose(f);  // closes + flushes: crash-safe per row
 }
 
+bool truncateLastTrainingRow(const std::string& name)
+{
+  const std::string path = trainingCsvPath(name);
+  std::ifstream in(path);
+  std::vector<std::string> lines;
+  std::string line;
+  while (std::getline(in, line))
+    if (!line.empty())
+      lines.push_back(line);
+  if (lines.empty())
+    return false;
+  lines.pop_back();
+  std::ofstream out(path, std::ios::trunc);
+  if (!out)
+    return false;
+  for (const auto& l : lines)
+    out << l << "\n";
+  return static_cast<bool>(out);
+}
+
 std::vector<FeatureRow> loadTrainingRows(const std::string& name)
 {
   std::vector<FeatureRow> rows;
