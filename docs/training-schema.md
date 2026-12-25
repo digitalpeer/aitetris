@@ -35,7 +35,7 @@ schema. Decisions below are binding for WP3/WP4 unless the user overrides.
 
 Snapshot timing is a correctness invariant: **features are captured at piece
 spawn (before any player input); the label is recorded at lock.** All feature
-computation lives in `src/features.{h,cpp}` and is the *single* code path used
+computation lives in `src/feature_rows.{h,cpp}` and is the *single* code path used
 by both the recorder (train mode) and autoplay inference. Divergence between
 the two = the tree learns a function that is never evaluated the same way at
 play time.

@@ -7,10 +7,17 @@
 #include <clocale>
 #include <cstdio>
 
+#include "c50.h"
+#include "feature_rows.h"
 #include "game.h"
 #include "score_history.h"
+#include "session.h"
 
 #include <cstring>
+#include <iostream>
+#include <memory>
+#include <string>
+#include <vector>
 
 namespace tetris
 {
@@ -304,7 +311,7 @@ void initTerminal()
 // Append the current score to ~/.aitetris/scores.json (user rule
 // 2026-12-25: every game-over or quit records a score; set
 // AITETRIS_NO_SAVE=1 to suppress, AITETRIS_DATASET=name to label runs).
-void saveScoreHistory(const Game& game)
+void saveScoreHistory(const Game& game, const char* playerType = "human")
 {
   if (std::getenv("AITETRIS_NO_SAVE"))
     return;
@@ -318,14 +325,16 @@ void saveScoreHistory(const Game& game)
   entry.timestamp = "";  // stamped by append()
   const char* dataset = std::getenv("AITETRIS_DATASET");
   entry.dataset = dataset ? dataset : "";
-  entry.player_type = "human";
+  entry.player_type = playerType;
   hist.append(entry);
   hist.save(path);
 }
 
 // Interactive play loop; assumes the terminal is already initialised.
 // Returns when the player quits (q/Esc + y at the prompt).
-void playSession(Game& game)
+// rec != nullptr: training-record mode — every locked piece appends a
+// feature+label row to the session CSV (re-attached after restarts).
+void playSession(Game& game, SessionRecorder* rec = nullptr)
 {
   timeout(kFrameMs);  // ~60 fps frame loop drives the gravity clock.
 
@@ -360,6 +369,8 @@ void playSession(Game& game)
         break;
       }
       game = Game(game.startLevel());  // Restart keeps the chosen level.
+      if (rec != nullptr)
+        rec->attach(game);  // move-assignment cleared the observer hooks
       paused = false;
       quitConfirm = false;
       savedThisGame = false;
@@ -608,6 +619,207 @@ void runShell()
   }
 
   endwin();
+}
+
+// Training-record mode: normal play, but every locked piece appends a
+// feature+label row to sessions/<name>/training.csv (SPEC §6).
+void runTrainLoop(Game& game, const std::string& sessionName)
+{
+  initTerminal();
+  SessionRecorder rec(sessionName);
+  rec.attach(game);
+  playSession(game, &rec);
+  endwin();
+}
+
+// Autoplay: batch-train C5.0 from the session CSV, then drive the game
+// autonomously — one model-guided action per piece (rotate to the goal
+// orientation class, slide to the goal alignment column, then drop).
+// Degrades gracefully: no rows/tools -> drop-at-spawn; dead predictor
+// -> majority class. q/Esc quits; game over restarts automatically.
+void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose)
+{
+  // ---- Batch training pipeline (SPEC §6): rows -> C5.0 -> .tree ----
+  const std::vector<FeatureRow> rows = loadTrainingRows(sessionName);
+  C50Tools tools;
+  std::string toolsErr;
+  const bool haveTools = findC50Tools(tools, toolsErr);
+  std::unique_ptr<Predictor> predictor;
+  std::string modelNote;
+  if (rows.empty())
+  {
+    modelNote = "no training rows - dropping pieces at spawn";
+  }
+  else if (!haveTools)
+  {
+    modelNote = toolsErr + " - using majority-class fallback";
+  }
+  else
+  {
+    TrainResult train = trainC50(tools, rows, sessionDir(sessionName), "model");
+    if (train.ok)
+    {
+      predictor.reset(new Predictor(tools, sessionDir(sessionName), "model"));
+      modelNote = "model trained on " + std::to_string(train.casesUsed) +
+                  " cases (rules: " + rulesTxtPath(sessionName) + ")";
+    }
+    else
+    {
+      modelNote = "training failed (" + train.err +
+                  ") - using majority-class fallback";
+    }
+  }
+  const std::string fallbackClass = majorityClass(rows);
+
+  if (verbose)
+  {
+    std::printf("aitetris autoplay - session '%s'\n", sessionName.c_str());
+    std::printf("training rows: %zu\n", rows.size());
+    std::printf("%s\n", modelNote.c_str());
+    if (!rows.empty())
+      dumpRules(rulesTxtPath(sessionName), std::cout);
+    std::printf("-- q/Esc stops --\n");
+    std::fflush(stdout);
+  }
+
+  // ---- Per-piece goal state, driven by the spawn hook ----
+  int goalOrient = 0;
+  int goalHcol = 0;
+  bool newPiece = false;
+  int rotTries = 0;
+  int moveTries = 0;
+
+  // Classify the currently-spawned piece and set the goal. Invalid or
+  // missing classes clamp to "drop at spawn" (neutral best effort).
+  auto applyGoal = [&](const Game& g)
+  {
+    FeatureRow row;
+    extractSpawnFeatures(g, row);
+    std::string cls;
+    if (predictor && predictor->alive())
+      cls = predictor->classify(row);
+    int a = -1;
+    int b = -1;
+    auto decode = [](const std::string& c, int& outA, int& outB)
+    {
+      if (c.size() == 2 && c[0] >= '0' && c[0] <= '9' &&
+          c[1] >= '0' && c[1] <= '9')
+      {
+        outA = c[0] - '0';
+        outB = c[1] - '0';
+        return true;
+      }
+      return false;
+    };
+    if (!decode(cls, a, b) && !decode(fallbackClass, a, b))
+    {
+      a = -1;
+      b = -1;
+    }
+    const int nOrient = numOrientClasses(g.currentPiece());
+    if (a < 0 || a >= nOrient)
+      a = orientClass(g.currentPiece(), 0);
+    if (b < 0)
+      b = leftEdgeColumn(g.currentPiece(), g.currentCol(), 0);
+    goalOrient = a;
+    goalHcol = b;
+    newPiece = true;
+  };
+
+  auto attachHooks = [&]()
+  {
+    game.onSpawn = [&](const Game& g) { applyGoal(g); };
+    game.onLock = nullptr;  // autoplay does not record
+  };
+
+  timeout(kFrameMs);
+  attachHooks();
+  applyGoal(game);  // seed the piece spawned by the Game constructor
+
+  bool quit = false;
+  bool savedThisGame = false;
+  int overPause = 0;
+  long frame = 0;
+  const int kActionEvery = 2;  // act every N frames (pacing knob)
+
+  while (!quit)
+  {
+    int ch = getch();
+    while (ch != ERR)
+    {
+      if (ch == 'q' || ch == 27)
+      {
+        quit = true;
+        break;
+      }
+      ch = getch();
+    }
+    if (quit)
+      break;
+
+    frame++;
+    if (overPause > 0)
+    {
+      if (--overPause == 0)
+      {
+        game = Game(game.startLevel());
+        attachHooks();  // move-assignment cleared the observer hooks
+        applyGoal(game);
+        savedThisGame = false;
+      }
+    }
+    else if (game.isGameOver())
+    {
+      drawGameOver(game);
+      if (!savedThisGame)
+      {
+        saveScoreHistory(game, "autoplay");
+        savedThisGame = true;
+      }
+      overPause = 60;  // ~1 s pause, then the machine restarts
+    }
+    else
+    {
+      if (newPiece)
+      {
+        rotTries = 0;
+        moveTries = 0;
+        newPiece = false;
+      }
+      if ((frame % kActionEvery) == 0 && !game.flashing())
+      {
+        const int piece = game.currentPiece();
+        const int curOrient = orientClass(piece, game.currentRotation());
+        if (curOrient != goalOrient && rotTries < 8)
+        {
+          game.rotateCW();
+          rotTries++;
+        }
+        else
+        {
+          const int curLeft = leftEdgeColumn(piece, game.currentCol(),
+                                             game.currentRotation());
+          if (curLeft != goalHcol && moveTries < 24)
+          {
+            if (game.currentCol() < goalHcol)
+              game.moveRight();
+            else
+              game.moveLeft();
+            moveTries++;
+          }
+          else
+          {
+            game.softDrop();  // oriented + aligned: let it fall
+          }
+        }
+      }
+      game.tick();
+      draw(game, false, false);
+    }
+  }
+
+  if (!savedThisGame)
+    saveScoreHistory(game, "autoplay");
 }
 
 }  // namespace tetris

@@ -105,7 +105,7 @@ src/
   ui.h/.cpp           — ncurses rendering + input mapping (only file that includes ncurses)
   c50.h/.cpp           — C5.0 subprocess wrapper: train, classify, dump rules (hard dep, user decision)
   session.h/.cpp      — training-session management on disk
-  features.h/.cpp     — board → feature vector (column heights)
+  feature_rows.h/.cpp   — board → feature vector (column heights)
 tests/
   test_game.cpp        — CTest: movement, rotation, line clears, scoring, gravity timing
   test_c50.cpp         — CTest: train on toy data, classify, dump rules
@@ -118,7 +118,7 @@ legacy/                — original 2002 sources moved here for reference, not b
 
 - Language: **C++17** (keeps existing engine concepts, CMake-friendly, no new
   language to learn). See Open Questions Q1.
-- One static library `tetris_core` (game, c50, session, features) + one
+- One static library `tetris_core` (game, c50, session, feature_rows) + one
   executable `aitetris` (main, ui) + CTest tests. No other targets.
 - No exceptions-as-control-flow, no templates, no `using namespace std` in
   headers. No `system()`/shell strings anywhere: subprocesses (the C5.0

@@ -3,6 +3,8 @@
 #ifndef TETRIS_UI_H
 #define TETRIS_UI_H
 
+#include <string>
+
 namespace tetris
 {
 
@@ -14,6 +16,15 @@ void runPlayLoop(Game& game);
 // GB-style startup shell: mode-select menu -> level picker -> game.
 // Default entry point for a bare `aitetris` invocation.
 void runShell();
+
+// Training-record mode: normal play, but every locked piece appends a
+// feature+label row to sessions/<name>/training.csv (SPEC §6).
+void runTrainLoop(Game& game, const std::string& sessionName);
+
+// Autoplay: batch-train C5.0 from the session CSV, then drive the game
+// autonomously. verbose (-v) dumps the rule set before play starts.
+void runAutoplayLoop(Game& game, const std::string& sessionName,
+                     bool verbose);
 
 }  // namespace tetris
 

@@ -5,6 +5,7 @@
 #ifndef TETRIS_GAME_H
 #define TETRIS_GAME_H
 
+#include <functional>
 #include <random>
 
 namespace tetris
@@ -120,6 +121,14 @@ class Game
   {
     return startLevel_;
   }
+
+  // Training observers (WP4): set by the session recorder; invoked
+  // synchronously from spawnPiece()/lockPiece(). Game logic itself stays
+  // I/O-free — callbacks are owned by the recording layer. Empty by
+  // default. NOTE: move-assignment of Game (restart path `game = Game(...)`)
+  // clears them; re-attach after every restart.
+  std::function<void(const Game&)> onSpawn;
+  std::function<void(int piece, int col, int rotation, int rowsCleared)> onLock;
 
   // Test hooks: direct board/piece setup for unit tests.
   void debugSetCell(int row, int col, int value)

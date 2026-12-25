@@ -216,6 +216,7 @@ void Game::spawnPiece()
   nextPiece_ = randomPiece();
   if (!fits(currentPiece_, currentCol_, currentRow_, currentRotation_))
     gameOver_ = true;
+  if (onSpawn) onSpawn(*this);
 }
 
 void Game::lockPiece()
@@ -241,6 +242,7 @@ void Game::lockPiece()
       }
     if (full && flashCount_ < 4) flashRows_[flashCount_++] = y;
   }
+  if (onLock) onLock(currentPiece_, currentCol_, currentRotation_, flashCount_);
   if (flashCount_ > 0)
   {
     flashPending_ = true;

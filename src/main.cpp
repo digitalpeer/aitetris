@@ -1,10 +1,14 @@
 // main.cpp — command-line entry point and mode dispatch.
+#include "c50.h"
+#include "feature_rows.h"
 #include "game.h"
+#include "session.h"
 #include "ui.h"
 
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <string>
 
 namespace
 {
@@ -21,6 +25,62 @@ int parseStartLevel(const char* text)
     std::exit(1);
   }
   return tetris::clampStartLevel(static_cast<int>(value));
+}
+
+// --session NAME from the argument list (empty when absent).
+std::string extractSessionArg(int argc, char** argv, int from)
+{
+  for (int i = from; i < argc; i++)
+  {
+    if (std::strcmp(argv[i], "--session") == 0 && i + 1 < argc)
+      return argv[++i];
+  }
+  return "";
+}
+
+// Resolve the session name for train/autoplay: --session flag, then the
+// active set (sessions/active), then "default". Validates the name.
+std::string resolveSession(int argc, char** argv, int from)
+{
+  std::string name = extractSessionArg(argc, argv, from);
+  if (name.empty())
+    name = tetris::activeSessionName();
+  if (name.empty())
+    name = "default";
+  if (!tetris::isValidSessionName(name))
+  {
+    std::cerr << "error: invalid session name '" << name << "'\n";
+    std::exit(1);
+  }
+  return name;
+}
+
+// First non-flag argument (the --session value and its flag are skipped);
+// nullptr when there is none.
+char* firstPositional(int argc, char** argv, int from)
+{
+  for (int i = from; i < argc; i++)
+  {
+    if (std::strcmp(argv[i], "--session") == 0)
+    {
+      i++;  // skip the value
+      continue;
+    }
+    if (argv[i][0] == '-')
+      continue;
+    return argv[i];
+  }
+  return nullptr;
+}
+
+void usage()
+{
+  std::cerr
+      << "usage: aitetris [menu]\n"
+      << "       aitetris play [start-level 0-" << tetris::kMaxStartLevel << "]\n"
+      << "       aitetris train [--session NAME] [start-level]\n"
+      << "       aitetris autoplay [--session NAME] [-v] [start-level]\n"
+      << "       aitetris session new|use|list|delete|retrain ...\n";
 }
 
 }  // namespace
@@ -40,14 +100,138 @@ int main(int argc, char** argv)
     tetris::runShell();
     return 0;
   }
+  if (argc >= 2 && std::strcmp(argv[1], "train") == 0)
+  {
+    std::string session = resolveSession(argc, argv, 2);
+    int startLevel = 0;
+    char* pos = firstPositional(argc, argv, 2);
+    if (pos != nullptr) startLevel = parseStartLevel(pos);
+    tetris::Game game(startLevel);
+    tetris::runTrainLoop(game, session);
+    return 0;
+  }
+  if (argc >= 2 && std::strcmp(argv[1], "autoplay") == 0)
+  {
+    std::string session = resolveSession(argc, argv, 2);
+    bool verbose = false;
+    int startLevel = 0;
+    for (int i = 2; i < argc; i++)
+    {
+      if (std::strcmp(argv[i], "--session") == 0)
+      {
+        i++;
+        continue;
+      }
+      if (std::strcmp(argv[i], "-v") == 0)
+      {
+        verbose = true;
+        continue;
+      }
+      startLevel = parseStartLevel(argv[i]);
+    }
+    tetris::Game game(startLevel);
+    tetris::runAutoplayLoop(game, session, verbose);
+    return 0;
+  }
+  if (argc >= 3 && std::strcmp(argv[1], "session") == 0)
+  {
+    const std::string sub = argv[2];
+    if (sub == "new" && argc >= 4)
+    {
+      const std::string name = argv[3];
+      if (!tetris::isValidSessionName(name))
+      {
+        std::cerr << "error: invalid session name '" << name << "'\n";
+        return 1;
+      }
+      tetris::ensureSession(name);
+      tetris::setActiveSession(name);
+      std::cout << "session '" << name << "' created and active\n";
+      return 0;
+    }
+    if (sub == "use" && argc >= 4)
+    {
+      const std::string name = argv[3];
+      if (!tetris::isValidSessionName(name))
+      {
+        std::cerr << "error: invalid session name '" << name << "'\n";
+        return 1;
+      }
+      if (!tetris::sessionExists(name))
+      {
+        std::cerr << "error: no such session '" << name << "'\n";
+        return 1;
+      }
+      tetris::setActiveSession(name);
+      std::cout << "active session: " << name << "\n";
+      return 0;
+    }
+    if (sub == "list")
+    {
+      const auto infos = tetris::listSessions();
+      if (infos.empty())
+      {
+        std::cout << "(no sessions)\n";
+        return 0;
+      }
+      for (const auto& info : infos)
+        std::printf("%s%-16s %zu rows\n", info.active ? "*" : " ",
+                    info.name.c_str(), info.rows);
+      return 0;
+    }
+    if (sub == "delete" && argc >= 4)
+    {
+      bool force = false;
+      for (int i = 4; i < argc; i++)
+        if (std::strcmp(argv[i], "--force") == 0)
+          force = true;
+      std::string err;
+      if (!tetris::deleteSession(argv[3], force, err))
+      {
+        std::cerr << "error: " << err << "\n";
+        return 1;
+      }
+      std::cout << "session '" << argv[3] << "' deleted\n";
+      if (tetris::activeSessionName() == argv[3])
+        tetris::setActiveSession("");
+      return 0;
+    }
+    if (sub == "retrain" && argc >= 4)
+    {
+      const std::string name = argv[3];
+      if (!tetris::isValidSessionName(name))
+      {
+        std::cerr << "error: invalid session name '" << name << "'\n";
+        return 1;
+      }
+      const auto rows = tetris::loadTrainingRows(name);
+      tetris::C50Tools tools;
+      std::string err;
+      if (!tetris::findC50Tools(tools, err))
+      {
+        std::cerr << "error: " << err << "\n";
+        return 1;
+      }
+      const tetris::TrainResult res =
+          tetris::trainC50(tools, rows, tetris::sessionDir(name), "model");
+      std::cout << (res.ok ? "trained: " : "FAILED: ") << res.rowsIn
+                << " rows, " << res.casesUsed << " cases; log: " << res.logPath
+                << (res.ok ? "" : "; " + res.err) << "\n";
+      return res.ok ? 0 : 1;
+    }
+    std::cerr << "usage: aitetris session new <name>\n"
+              << "       aitetris session use <name>\n"
+              << "       aitetris session list\n"
+              << "       aitetris session delete <name> [--force]\n"
+              << "       aitetris session retrain <name>\n";
+    return 1;
+  }
   if (argc == 1)
   {
     // Bare launch: GB-style startup shell (WP7).
     tetris::runShell();
     return 0;
   }
-  std::cerr << "usage: aitetris [menu]\n"
-            << "       aitetris play [start-level 0-"
-            << tetris::kMaxStartLevel << "]\n";
+  usage();
   return 1;
 }

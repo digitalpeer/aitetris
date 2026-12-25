@@ -15,6 +15,7 @@ fi
 
 mkdir -p build
 g++ -std=c++17 -O2 -Wall -Wextra "${INCLUDES[@]}" \
-  src/main.cpp src/game.cpp src/score_history.cpp src/ui.cpp \
-  "${LIBS[@]}" -o build/aitetris
+  src/main.cpp src/game.cpp src/score_history.cpp src/feature_rows.cpp \
+  src/session.cpp src/c50.cpp src/ui.cpp \
+  "${LIBS[@]}" -lutil -o build/aitetris
 echo "built build/aitetris"

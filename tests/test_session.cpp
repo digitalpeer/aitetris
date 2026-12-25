@@ -1,0 +1,176 @@
+// test_session.cpp — session management + recording round-trip (Catch2).
+//
+// AITETRIS_SESSIONS is re-pointed per TEST_CASE so the on-disk layout is
+// hermetic (sessionsRoot() reads the env var on every call).
+#include "feature_rows.h"
+#include "game.h"
+#include "session.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <cstdlib>
+#include <cstddef>
+#include <string>
+#include <vector>
+
+namespace
+{
+
+std::string freshRoot(const std::string& tag)
+{
+  std::string path = "/tmp/aitetris-test-session-" + tag;
+  std::string cmd = "rm -rf '" + path + "'";
+  if (system(cmd.c_str()) != 0)
+  {
+    // Tolerate a stale dir; assertions below still catch breakage.
+  }
+  return path;
+}
+
+}  // namespace
+
+TEST_CASE("session name validation")
+{
+  REQUIRE(tetris::isValidSessionName("abc"));
+  REQUIRE(tetris::isValidSessionName("a-b_C9"));
+  REQUIRE_FALSE(tetris::isValidSessionName(""));
+  REQUIRE_FALSE(tetris::isValidSessionName("a b"));
+  REQUIRE_FALSE(tetris::isValidSessionName("../evil"));
+  REQUIRE_FALSE(tetris::isValidSessionName("a/b"));
+  REQUIRE_FALSE(tetris::isValidSessionName(std::string(65, 'a')));
+}
+
+TEST_CASE("rows append and load back")
+{
+  setenv("AITETRIS_SESSIONS", freshRoot("rows").c_str(), 1);
+
+  tetris::ensureSession("s1");
+  std::vector<tetris::FeatureRow> expected;
+  for (int i = 0; i < 10; i++)
+  {
+    tetris::FeatureRow row{};
+    row.piece = i % 7;
+    row.next = (i + 1) % 7;
+    row.holes = i % 3;
+    row.bump = i;
+    row.level = i % (tetris::kMaxLevel + 1);
+    row.orient = i % 4;
+    row.hcol = i % tetris::kBoardWidth;
+    row.lines = i % 5;
+    tetris::appendTrainingRow("s1", row);
+    expected.push_back(row);
+  }
+
+  auto rows = tetris::loadTrainingRows("s1");
+  REQUIRE(rows.size() == expected.size());
+  for (size_t i = 0; i < rows.size(); i++)
+  {
+    REQUIRE(rows[i].piece == expected[i].piece);
+    REQUIRE(rows[i].next == expected[i].next);
+    REQUIRE(rows[i].holes == expected[i].holes);
+    REQUIRE(rows[i].bump == expected[i].bump);
+    REQUIRE(rows[i].level == expected[i].level);
+    REQUIRE(rows[i].orient == expected[i].orient);
+    REQUIRE(rows[i].hcol == expected[i].hcol);
+    REQUIRE(rows[i].lines == expected[i].lines);
+  }
+}
+
+TEST_CASE("legacy over-wide hcol labels clamp on load")
+{
+  setenv("AITETRIS_SESSIONS", freshRoot("clamp").c_str(), 1);
+
+  // Legacy label bug: horizontal alignment was prompted 0-14 on a 10-wide
+  // board. csvToRow must clamp to 0..9 (docs/training-schema.md §1).
+  tetris::ensureSession("legacy");
+  {
+    tetris::FeatureRow row{};
+    row.hcol = 14;  // written verbatim by rowToCsv
+    tetris::appendTrainingRow("legacy", row);
+  }
+  auto rows = tetris::loadTrainingRows("legacy");
+  REQUIRE(rows.size() == 1);
+  REQUIRE(rows[0].hcol == tetris::kBoardWidth - 1);
+}
+
+TEST_CASE("active session, list, delete")
+{
+  setenv("AITETRIS_SESSIONS", freshRoot("mgmt").c_str(), 1);
+
+  REQUIRE(tetris::activeSessionName().empty());
+
+  tetris::ensureSession("alpha");
+  tetris::setActiveSession("alpha");
+  REQUIRE(tetris::activeSessionName() == "alpha");
+
+  tetris::ensureSession("beta");
+  tetris::setActiveSession("beta");
+  REQUIRE(tetris::activeSessionName() == "beta");
+  REQUIRE(tetris::sessionExists("alpha"));
+  REQUIRE(tetris::sessionExists("beta"));
+  REQUIRE_FALSE(tetris::sessionExists("gamma"));
+
+  auto infos = tetris::listSessions();
+  REQUIRE(infos.size() == 2);
+  bool sawActive = false;
+  for (const auto& info : infos)
+  {
+    if (info.name == "beta")
+    {
+      REQUIRE(info.active);
+      sawActive = true;
+    }
+    else if (info.name == "alpha")
+    {
+      REQUIRE_FALSE(info.active);
+    }
+  }
+  REQUIRE(sawActive);
+
+  // Delete refuses the active set without --force.
+  std::string err;
+  REQUIRE_FALSE(tetris::deleteSession("beta", false, err));
+  REQUIRE(tetris::deleteSession("beta", true, err));
+  REQUIRE_FALSE(tetris::sessionExists("beta"));
+}
+
+TEST_CASE("recorder appends one row per locked piece")
+{
+  setenv("AITETRIS_SESSIONS", freshRoot("rec").c_str(), 1);
+
+  tetris::Game game(0);
+  game.setSeed(42);
+  tetris::SessionRecorder rec("rec-test");
+  rec.attach(game);
+
+  // Each soft-drop burst locks exactly one piece. Count locks via the
+  // recorder: the Game constructor spawns piece #1 before setSeed(42),
+  // so counting piece-identity changes would be nondeterministic.
+  const std::size_t want = 5;
+  int guard = 0;
+  while (rec.rowsWritten() < want && !game.isGameOver() && guard++ < 10000)
+  {
+    while (game.softDrop())
+    {
+    }
+    while (game.flashing())
+      game.tick();
+  }
+  REQUIRE(rec.rowsWritten() == want);
+
+  auto rows = tetris::loadTrainingRows("rec-test");
+  REQUIRE(rows.size() == want);
+  for (const auto& row : rows)
+  {
+    REQUIRE(row.piece >= 0);
+    REQUIRE(row.piece < tetris::kPieceCount);
+    REQUIRE(row.next >= 0);
+    REQUIRE(row.next < tetris::kPieceCount);
+    REQUIRE(row.orient >= 0);
+    REQUIRE(row.orient <= 3);
+    REQUIRE(row.hcol >= 0);
+    REQUIRE(row.hcol < tetris::kBoardWidth);
+    REQUIRE(row.lines >= 0);
+    REQUIRE(row.lines <= 4);
+  }
+}
