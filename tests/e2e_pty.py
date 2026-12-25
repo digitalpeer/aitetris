@@ -188,7 +188,7 @@ def occupied_playfield_rows(screen):
     """Row indices (playfield interior 1..18) holding piece cells."""
     rows = set()
     for y in range(1, 19):
-        for x in range(1, 11):
+        for x in range(1, 21):  # double-width cells: board col x -> cols 2x+1, 2x+2
             c = screen.grid[y][x]
             if c != " " and c not in _LEAK:
                 rows.add(y)
@@ -201,7 +201,7 @@ def fall_check(binary):
 
     User-reported bug was 'pieces not falling, just seeing pieces at the
     bottom'. At start level 9 gravity is 11 frames/row (~0.18 s/row), so
-    the bottom playfield row (grid row 18, interior cols 1..10) is empty
+    the bottom playfield row (grid row 18, interior cols 1..20) is empty
     early and occupied after a few seconds of no input. Glyph-agnostic:
     only space vs non-space in the interior.
     """
@@ -247,6 +247,10 @@ def check(name, cond, detail=""):
 
 def main():
     os.environ["TERM"] = os.environ.get("TERM") or "xterm-256color"
+    # C locale: ncurses emits single-byte ACS box characters, which is
+    # what the byte-per-cell emulator expects. In a UTF-8 locale ncurses
+    # emits multi-byte box drawing and the emulator grid corrupts.
+    os.environ["LC_ALL"] = "C"
     binary = sys.argv[1] if len(sys.argv) > 1 else "./build-gcc/aitetris"
     print(f"E2E harness for: {binary}")
 
