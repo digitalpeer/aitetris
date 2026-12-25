@@ -1,72 +1,45 @@
-# WP3b spec: real C5.0 trainer + native tree inference
+# C5.0 integration — verified environment facts (2026-12-24/25)
 
-Status: drafted 2026-12-25. Builds on WP3 (wp3-golden pipeline). Supersedes
-the sklearn trainer: the project goal is C5.0 integration, and the real
-thing is available and verified working on dp9.
+Supports PLAN.md WP3 (`wp-c50-integration`) and WP5 (`wp-autoplay`).
+PLAN.md is authoritative for scope; this file records what was verified
+on dp9 so the coder doesn't have to rediscover it.
 
-## Verified environment facts (2026-12-24)
+## Binaries work
 
-- `contrib/C50Demo_linux.tgz` extracts to `C50Release1/` with binaries
-  `c5.0demo`, `predict`, `report` (+ `xval` csh script). They are 32-bit
-  **statically linked** ELF i386 and run fine on dp9.
-- Training works: `c5.0demo -f <stem>` reads `<stem>.data` + `<stem>.names`,
-  writes `<stem>.tree` (+ `<stem>.tmp`). Bundled banding (140 cases) and
-  anneal (798 cases) both train in 0.0 s. Demo EULA applies (free demo
-  licence; see C50Release1/Copyright).
-- `.names` format: attribute lines `name: <type>.`; the class attribute is
-  the one annotated `| attribute containing class to be predicted`
-  (see C50Release1/Data/banding.names). `.data`: one case per line,
-  comma-separated values, class value last, line ends with `.`.
-- `.tree` format (line-based, same as legacy/src/*.tree which were trained
-  with See5/C5.0 1.17 2014-01-21): header `id=`, `entries=`, then node
-  lines `type="0"` (leaf, `class=`) or `type="1|2"` (split: `att=`,
-  `forks=` nominal / `cut=` numeric, `freq=` list, `class=`).
+- `contrib/C50Demo_linux.tgz` → `C50Release1/` with `bin/c5.0demo`,
+  `bin/predict`, `bin/report` (+ `bin/xval` csh script). All ELF i386,
+  **statically linked** — they run on dp9 with no compat packages.
+- `c5.0demo -f <stem>` trains from `<stem>.data` + `<stem>.names`,
+  writes `<stem>.tree` (+ `<stem>.tmp`). Verified: bundled banding
+  (~140 cases) and anneal (798 cases) both train in 0.0 s. Demo EULA
+  applies (C50Release1/Copyright; free demo licence).
+- `predict -f <stem>` = interactive classifier (banner on startup,
+  reads queries); `report` dumps human-readable rules. Legacy integration
+  (legacy/src/io/c50io.cpp) spawned `c5.0`/`consult` via `system()` —
+  modern wrapper must use argv arrays, no shell, no `system()`
+  (PLAN.md convention; reviewer checks).
 
-## Architecture (mirrors the legacy project, modernized)
+## File formats
 
-Features are computed **in C++** — single source of truth, no Python
-cross-language parity risk. The old project did the same (legacy/src/io/
-c50io.cpp appended `.data` lines during play).
+- `.names`: attribute lines `name: <type>.`; the class attribute is the
+  one annotated `| attribute containing class to be predicted`
+  (see C50Release1/Data/banding.names). Types: `continuous`, `yes, no`,
+  or enumerated value lists.
+- `.data`: one case per line, comma-separated values in .names order,
+  class value last, line ends with `.`; missing values as `?`.
+- `.tree` (line-based; same format as legacy/src/*.tree, trained by
+  See5/C5.0 1.17 2014-01-21): header `id="See5/C5.0 1.17 ..."`,
+  `entries="N"`, then node lines — leaf: `type="0" class="..."`;
+  split: `type="1"` (nominal, `att=`, `forks=`) or `type="2"`
+  (numeric, `att=`, `cut=`), plus `freq=` lists and `class=`.
+- Legacy trained trees exist: legacy/src/{block,lslant,middle,rslant,
+  stick}.tree — useful as parser fixtures and as a comparison baseline.
+- Legacy horizontal 0–14 label bug (SPEC §5): clamp to 0–9 on ingest
+  (PLAN.md WP3/WP4).
 
-1. **Recorder** (extends WP3 record mode): while the human plays, append
-   the C5.0 training case directly: `<stem>.data` line (features..., class)
-   and write `<stem>.names` once. Features per WP3 spec §2 (landing
-   heights, holes, bumpiness, density, landing column, piece, next,
-   level). Class label = the action taken (discrete: left/right/rot-cw/
-   rot-ccw/drop...) — or lines-cleared bucket; decide in review, keep
-   it documented in docs/SPEC.md.
-2. **Trainer**: `tools/train_c50.sh <stem>` — extracts C50Release1 to
-   `build/c50/` (gitignored) if needed, runs `c5.0demo -f <stem>`,
-   leaves `<stem>.tree` next to the data. No R, no sklearn, no network.
-3. **Native tree inference**: `src/c50tree.{h,cpp}` — parse `<stem>.tree`
-   (line-based format above; handle nominal `forks` and numeric `cut`
-   splits, missing-value `?` fallback to majority class), evaluate a
-   feature vector → action. Pure C++17, no subprocess at runtime.
-4. **`--demo` mode**: `aitetris play --demo <stem.tree>` — at each piece
-   spawn compute features from the live board, query the parsed tree,
-   execute the action with ~150 ms delay; overlay "AI DEMO". q/Esc quits.
-5. **Remove the sklearn path** from the demo/training flow (WP3's
-   `tools/train_tree.py`, joblib model, features.py if redundant): keep
-   git history, delete the files. The recorder's raw dataset (if WP3
-   defined one) may stay as a human-readable log, but the C5.0 `.data`
-   is the training source.
+## Old-project workflow (legacy/src/io/c50io.cpp, for reference)
 
-## Tests
-
-- Unit: c50tree parser against real fixtures — commit `tests/fixtures/
-  banding.tree` (train on the bundled banding data during the WP) and
-  `legacy/src/block.tree` (See5/C5.0 1.17, same format) as parse+infer
-  fixtures; synthetic tree covering nominal + numeric + missing values.
-- E2E: train a tiny tree from a committed small dataset (or generate in
-  the test), run `--demo`, assert N pieces played and clean exit.
-- g++ and clang++-18 clean builds, 0 warnings; ctest + e2e green.
-
-## Acceptance
-
-- Full loop on dp9: record a short human session → `train_c50.sh` →
-  real C5.0 1.17 `.tree` → `--demo` plays with it.
-- Tree file is the native C5.0 format (human-inspectable, matches legacy
-  `.tree` files).
-- No `system()`/`popen`/subprocess in the game binary at runtime.
-- AGENTS.md conventions: Allman braces, 2-space indent, no
-  Co-authored-by trailers.
+Game appended `.data` lines during play (`addDataLine` via `system()`),
+trained with c5.0, classified at runtime via `consult`. The modern
+equivalent: features computed in C++, session CSV → `.data`/`.names` →
+`c5.0demo` → model; classify via `predict`; rules via `report`.
