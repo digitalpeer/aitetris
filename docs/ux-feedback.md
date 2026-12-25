@@ -33,3 +33,12 @@ NOTE for the ui-polish WP: master moved — merge/rebase master into
 subharness/ui-polish before working; src/ui.cpp will conflict (both
 sides changed). The GB-faithful layout ask (item 2 above) is still
 open and belongs to that WP.
+
+## 2026-12-24 (evening) — play-test round 2
+
+- Original GB game pauses and flashes completed lines before clearing them;
+  want the same visual flash. Original sound: DEFERRED (user decision) —
+  visuals first.
+- Center the whole UI in the terminal (horizontal + vertical).
+- At least a GB screen box around the playfield.
+- Pressing q should also pause (in addition to p).
