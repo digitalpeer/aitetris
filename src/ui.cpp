@@ -678,9 +678,11 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose)
     std::printf("%s\n", modelNote.c_str());
     if (!rows.empty())
       dumpRules(rulesTxtPath(sessionName), std::cout);
-    std::printf("-- q/Esc stops --\n");
+    std::printf("-- press Enter to start; q/Esc stops --\n");
     std::fflush(stdout);
+    std::getchar();  // keep the dump readable before ncurses takes over
   }
+  initTerminal();
 
   // ---- Per-piece goal state, driven by the spawn hook ----
   int goalOrient = 0;
@@ -820,6 +822,7 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose)
 
   if (!savedThisGame)
     saveScoreHistory(game, "autoplay");
+  endwin();
 }
 
 }  // namespace tetris

@@ -52,9 +52,12 @@ def main():
             drain(0.1)
         send([b"q", b"y"], 0.2)
     else:
-        # autoplay: let it run ~6 s, then quit.
+        # autoplay: let it run ~6 s, then Enter (covers -v's getchar
+        # gate) and quit with q.
         time.sleep(6)
         drain(0.5)
+        os.write(fd, b"\n")
+        time.sleep(0.3)
         os.write(fd, b"q")
         time.sleep(0.5)
 
