@@ -83,6 +83,9 @@ Game::Game(int startLevel)
       level_(clampStartLevel(startLevel)),
       frameCounter_(0),
       gameOver_(false),
+      flashPending_(false),
+      flashTimer_(0),
+      flashCount_(0),
       rng_(std::random_device{}())
 {
   for (int y = 0; y < kBoardHeight; y++)
@@ -120,7 +123,7 @@ bool Game::fits(int piece, int col, int row, int rotation) const {
 
 bool Game::tryMove(int dCol, int dRow)
 {
-  if (gameOver_) return false;
+  if (gameOver_ || flashPending_) return false;
   if (!fits(currentPiece_, currentCol_ + dCol, currentRow_ + dRow,
              currentRotation_))
     return false;
@@ -131,7 +134,7 @@ bool Game::tryMove(int dCol, int dRow)
 
 bool Game::tryRotate(int direction)
 {
-  if (gameOver_) return false;
+  if (gameOver_ || flashPending_) return false;
   int rot = (currentRotation_ + direction + 4) % 4;
   if (!fits(currentPiece_, currentCol_, currentRow_, rot)) return false;
   currentRotation_ = rot;
@@ -157,7 +160,7 @@ bool Game::rotateCCW()
 
 bool Game::softDrop()
 {
-  if (gameOver_) return false;
+  if (gameOver_ || flashPending_) return false;
   if (tryMove(0, 1))
   {
     addScore(1);  // GB rule: 1 point per soft-dropped row.
@@ -170,6 +173,16 @@ bool Game::softDrop()
 void Game::tick()
 {
   if (gameOver_) return;
+  if (flashPending_)
+  {
+    // GB flash pause: count down, then clear the completed rows.
+    if (--flashTimer_ <= 0)
+    {
+      flashPending_ = false;
+      clearFullRows();
+    }
+    return;
+  }
   frameCounter_++;
   if (frameCounter_ < kGravityFrames[level_]) return;
   frameCounter_ = 0;
@@ -213,6 +226,32 @@ void Game::lockPiece()
     board_[currentRow_ + cells[c][1]][currentCol_ + cells[c][0]] =
         currentPiece_ + 1;
 
+  // GB behaviour: completed rows flash before they clear. Detect them
+  // here; the actual clear (scoring, level, spawn) happens when the
+  // flash countdown expires in tick().
+  flashCount_ = 0;
+  for (int y = 0; y < kBoardHeight; y++)
+  {
+    bool full = true;
+    for (int x = 0; x < kBoardWidth; x++)
+      if (board_[y][x] == 0)
+      {
+        full = false;
+        break;
+      }
+    if (full && flashCount_ < 4) flashRows_[flashCount_++] = y;
+  }
+  if (flashCount_ > 0)
+  {
+    flashPending_ = true;
+    flashTimer_ = kFlashFrames;
+    return;
+  }
+  spawnPiece();
+}
+
+void Game::clearFullRows()
+{
   // Clear full rows, shifting everything above down.
   int cleared = 0;
   for (int y = kBoardHeight - 1; y >= 0; y--)

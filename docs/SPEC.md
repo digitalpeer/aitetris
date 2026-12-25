@@ -136,7 +136,7 @@ legacy/                — original 2002 sources moved here for reference, not b
   - Down arrow (also `j`): soft drop one row (+1 point per row, GB rule).
   - `a` or Up arrow: rotate clockwise (GB **A** button).
   - `b` or `z`: rotate counter-clockwise (GB **B** button). *See Q4.*
-  - `p`: pause. `q` / Esc: quit (confirm in play mode).
+  - `p`: pause. `q`: quit (confirmation prompt in play mode).
   - No wall kicks (GB had none); rotation fails if it would overlap.
 - **Gravity:** piece falls one row per gravity tick; tick interval from the
   **exact GB frame table** (frames/row at 59.73 fps, level 0→20:
@@ -146,11 +146,17 @@ legacy/                — original 2002 sources moved here for reference, not b
 - **Scoring (GB table):** 1 line = 40×(level+1), 2 = 100×(level+1),
   3 = 300×(level+1), 4 = 1200×(level+1); soft drop = 1 point/row. Score display
   clamped at 999,999 (GB max).
+- **Line-clear flash (GB):** completed rows blink for 12 engine frames
+  (~0.2 s) before they clear; input is ignored during the flash (user
+  confirmed 2026-12-25 that this matches the real game).
 - **Display (matches the GB screen, verified from a reference screenshot):**
   left: bordered 10-wide playfield; right panel top→bottom: **SCORE** box,
   **LEVEL** box, **LINES** box, **NEXT** box (1-piece preview; the GB lets the
   player toggle it — map an optional key). Text UI only, ncurses, no color
-  required (color optional).
+  required (color optional). Each piece type renders with its own dithered
+  shade pattern (░▒▓ mixes) — the GB-style per-type "rock" texture, not plain
+  solid fill (user feedback 2026-12-25). The whole play layout (board +
+  panel) is centred in the terminal, like the menus.
 - **Non-goal:** hold piece (original GB Tetris has none), ghost piece, DAS/ARR,
   music, networked play.
 
@@ -271,3 +277,23 @@ Q5: **exact GB frame table** (user wants original speed/fun). Q6: **move to
 Game-Boy-style Tetris (7 pieces, 10×18, gravity, scoring, GB HUD
 SCORE/LEVEL/LINES/NEXT) with
 an ncurses UI. Training/autoplay arrive in M2 (WP3–WP5).
+## Score History (New Feature)
+
+**User request 2026-12-25**: Track top scores to compare human play vs. autoplay AI training runs.
+
+### Storage
+- File: `~/.aitetris/scores.json` (user home directory)
+- Format: JSON array of entries, each with score, level, timestamp, player_type, dataset
+
+### When to Save
+- Automatically on game-over (every play session)
+- Controlled by env var `AITETRIS_NO_SAVE=1` to disable
+
+### Player Type Detection
+- **human**: default for interactive play
+- **autoplay**: set by AI driver (WP5 future feature)
+- **dataset**: optional label from env var `AITETRIS_DATASET=name`
+
+### UI Integration (Future)
+- Menu option to view top scores
+- Display: rank | score | level | date | player type | dataset

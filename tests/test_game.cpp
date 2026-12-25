@@ -10,12 +10,23 @@ namespace
 {
 
 
+// Tick away any pending GB line-flash (completed rows blink for
+// kFlashFrames engine frames before they actually clear).
+void settleFlash(tetris::Game& game)
+{
+  while (game.flashing())
+    game.tick();
+}
+
 // Drop the current piece straight down until it locks.
 void dropToBottom(tetris::Game& game)
 {
   while (game.softDrop())
   {
   }
+  // The GB flash pause defers the clear; settle it so assertions on
+  // lines()/score()/board state see the post-clear state.
+  settleFlash(game);
 }
 
 // Clear one line: fill the bottom row except cols 3..6, drop a horizontal I.
@@ -150,6 +161,7 @@ TEST_CASE("score table")
       game.debugSetCurrent(tetris::PieceI, 3, 0, 1);  // Vertical I at col 5.
       int drops = 0;
       while (game.softDrop()) drops++;
+      settleFlash(game);
       REQUIRE(game.lines() == rows);
       REQUIRE(drops == 14);
       REQUIRE(game.score() == expectedPoints[rows] * (startLevels[s] + 1) + drops);

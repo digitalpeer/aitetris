@@ -58,3 +58,23 @@ grey tint."
 - Action for the ui-polish WP: replace the per-piece palette with a
   monochrome LCD look (DMG-style greenish-grey shades); keep the spacing,
   centering, q-pause, and line-flash work from this WP.
+
+## 2026-12-25 (fourth pass) — first real laptop play-test (user, via chat)
+
+User played the build on the laptop and reported (direct feedback):
+
+1. "It does not look like gameboy. Gameboy has a sort of rock characteristic
+   to each of the types of pieces. They are not just solid fill objects."
+   → DONE: every piece type now renders with its own dithered shade pattern
+   (I ░░, O ▒▒, T ▓▓, S ░▒, Z ▒░, J ▓░, L ░▓) instead of solid █.
+2. "The menus are centered on the terminal, but the actual game play is not."
+   → DONE: the whole play layout (board + gutter + panel) is now centred
+   with getmaxyx() every frame, same as the menus.
+3. "On the menus the words for key bindings are outside of the box."
+   → DONE: menu boxes widened 30/34 → 36 cols so the help line sits inside
+   the border with padding.
+
+Also landed this round (previously confirmed by user): GB line-flash (12
+frames, user confirmed it matches the real game), q = pause toggle like p,
+Esc = quit with confirmation. Unit tests updated for the flash delay (all
+10 cases green); e2e updated for q-semantics and the centred playfield.

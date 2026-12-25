@@ -16,6 +16,9 @@ constexpr int kPieceCount = 7;
 constexpr int kMaxLevel = 20;
 constexpr int kMaxStartLevel = 9;  // GB A-TYPE: player picks 0..9.
 constexpr long kScoreCap = 999999;
+// GB line-clear flash: completed rows blink for this many engine frames
+// (~59.73 fps) before they actually clear. The game is paused meanwhile.
+constexpr int kFlashFrames = 12;
 
 // Clamp a player-chosen start level to the GB A-TYPE range 0..9.
 inline int clampStartLevel(int level)
@@ -63,6 +66,19 @@ class Game
   bool isGameOver() const
   {
     return gameOver_;
+  }
+  // GB line-clear flash: completed rows blink before they clear.
+  // True while a flash pause is active (no active piece, input ignored).
+  bool flashing() const
+  {
+    return flashPending_;
+  }
+  bool rowFlashing(int row) const
+  {
+    for (int i = 0; i < flashCount_; i++)
+      if (flashRows_[i] == row)
+        return true;
+    return false;
   }
   int cellAt(int row, int col) const
   {
@@ -115,6 +131,7 @@ class Game
  private:
   void spawnPiece();
   void lockPiece();
+  void clearFullRows();
   bool fits(int piece, int col, int row, int rotation) const;
   bool tryMove(int dCol, int dRow);
   bool tryRotate(int direction);
@@ -134,6 +151,10 @@ class Game
   int level_;
   int frameCounter_;
   bool gameOver_;
+  bool flashPending_;
+  int flashTimer_;
+  int flashRows_[4];
+  int flashCount_;
   std::mt19937 rng_;
 };
 

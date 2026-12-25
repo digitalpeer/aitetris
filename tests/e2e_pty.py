@@ -167,13 +167,20 @@ def top_out(binary, start_level="9", budget=60.0):
         except OSError:
             break
         time.sleep(0.005)
-        while True:
+        # Inner drain loop must stay budget-bounded: under continuous
+        # key spam the game emits a frame per keypress, so select() is
+        # always readable and an unbounded loop here stalls forever.
+        while time.time() - t0 < budget:
             if not drain(fd, screen, timeout=0.01):
+                break
+            if screen.has("GAME OVER"):
+                game_over = True
                 break
             r, _, _ = select.select([fd], [], [], 0.01)
             if not r:
                 break
-        game_over = screen.has("GAME OVER")
+        if not game_over:
+            game_over = screen.has("GAME OVER")
     return pid, fd, screen, game_over
 
 
@@ -183,12 +190,23 @@ def top_out(binary, start_level="9", budget=60.0):
 # (any encoding) never consist solely of these.
 _LEAK = set("qjxlmk")
 
+# Play-layout geometry mirrored from src/ui.cpp: bordered board
+# (2*kBoardWidth+2 cols) + 2-col gutter + 10-col panel, centred in the
+# terminal. The board interior is rows oy+1..oy+18, cols ox+1..ox+20.
+TOTAL_W, TOTAL_H = 34, 20
+
+
+def playfield_origin():
+    """Top-left corner of the centred play layout (mirrors playOrigin)."""
+    return (ROWS - TOTAL_H) // 2, (COLS - TOTAL_W) // 2
+
 
 def occupied_playfield_rows(screen):
-    """Row indices (playfield interior 1..18) holding piece cells."""
+    """Row indices (playfield interior 18 rows) holding piece cells."""
+    oy, ox = playfield_origin()
     rows = set()
-    for y in range(1, 19):
-        for x in range(1, 21):  # double-width cells: board col x -> cols 2x+1, 2x+2
+    for y in range(oy + 1, oy + 19):
+        for x in range(ox + 1, ox + 21):  # double-width cells: cols 2x+1, 2x+2
             c = screen.grid[y][x]
             if c != " " and c not in _LEAK:
                 rows.add(y)
@@ -224,14 +242,15 @@ def fall_check(binary):
     os.kill(pid, 9)
     os.waitpid(pid, 0)
     os.close(fd)
-    check("bottom row empty early (no input)", 18 not in (early or set()),
+    oy, ox = playfield_origin()
+    check("bottom row empty early (no input)", (oy + 18) not in (early or set()),
           f"early rows={sorted(early) if early else None}")
     # The active piece must be VISIBLE falling from the top early on.
     # A build that never renders the active piece (the original bug)
     # fails here even though locked cells still appear at the bottom.
-    check("active piece visible near top early", bool(early & set(range(1, 7))),
+    check("active piece visible near top early", bool(early & set(range(oy + 1, oy + 7))),
           f"early rows={sorted(early) if early else None}")
-    check("pieces fall and stack at the bottom", bool(late) and 18 in late,
+    check("pieces fall and stack at the bottom", bool(late) and (oy + 18) in late,
           f"late rows={sorted(late) if late else None}")
 
 
@@ -254,16 +273,16 @@ def main():
     binary = sys.argv[1] if len(sys.argv) > 1 else "./build-gcc/aitetris"
     print(f"E2E harness for: {binary}")
 
-    # 1. Start level via CLI is displayed and q/y quits cleanly.
+    # 1. Start level via CLI is displayed and Esc/y quits cleanly.
     code, scr = run_session(binary, ["play", "9"],
-                            [(0.5, b""), (0.2, b"q"), (0.3, b"y")])
-    check("play 9 exits 0 on q,y", code == 0, f"exit={code}")
+                            [(0.5, b""), (0.2, b"\x1b"), (0.3, b""), (0.2, b"y")])
+    check("play 9 exits 0 on Esc,y", code == 0, f"exit={code}")
     check("play 9 shows LEVEL 9", scr.value_after("LEVEL") == "9",
           f"LEVEL value={scr.value_after('LEVEL')!r}")
 
     # 2. Start level above 9 is clamped to 9 (GB A-TYPE range).
     code, scr = run_session(binary, ["play", "15"],
-                            [(0.5, b""), (0.2, b"q"), (0.3, b"y")])
+                            [(0.5, b""), (0.2, b"\x1b"), (0.3, b""), (0.2, b"y")])
     check("play 15 clamps LEVEL to 9", code == 0 and scr.value_after("LEVEL") == "9",
           f"exit={code} LEVEL={scr.value_after('LEVEL')!r}")
 
@@ -272,27 +291,29 @@ def main():
     check("play abc exits nonzero", code == 1, f"exit={code}")
     check("play abc prints error", scr.has("error"), "no 'error' on screen")
 
-    # 4. Quit confirm: q shows prompt, n cancels, Esc prompts, y quits.
+    # 4. Quit confirm: Esc prompts, n cancels, Esc prompts again, y quits.
     code, scr = run_session(
         binary, ["play", "0"],
-        [(0.5, b""), (0.2, b"q"), (0.3, b""), (0.2, b"n"), (0.3, b""),
+        [(0.5, b""), (0.2, b"\x1b"), (0.3, b""), (0.2, b"n"), (0.3, b""),
          (0.2, b"\x1b"), (0.3, b""), (0.2, b"y")])
-    check("quit-confirm q->n->Esc->y exits 0", code == 0, f"exit={code}")
+    check("quit-confirm Esc->n->Esc->y exits 0", code == 0, f"exit={code}")
 
-    # 5. Pause toggles without crashing; keys are ignored while paused,
-    #    so unpause with p before q,y can quit.
+    # 5. p pauses and unpauses; Esc then y quits.
     code, scr = run_session(binary, ["play", "0"],
                             [(0.5, b""), (0.2, b"p"), (0.3, b""),
-                             (0.2, b"p"), (0.2, b"q"), (0.3, b"y")])
-    check("p pause + q,y exits 0", code == 0, f"exit={code}")
+                             (0.2, b"p"), (0.2, b"\x1b"), (0.3, b""), (0.2, b"y")])
+    check("p pause toggle + Esc,y exits 0", code == 0, f"exit={code}")
 
-    # 5b. Keys while paused are ignored: q must not open the quit prompt.
+    # 5b. q is the pause toggle (like p): it must NOT open the quit
+    # prompt, and a second q resumes play. End with Esc,y so the
+    # session exits instead of stalling to the 120 s deadline.
     code, scr = run_session(binary, ["play", "0"],
-                            [(0.5, b""), (0.2, b"p"), (0.3, b""),
-                             (0.2, b"q"), (0.4, b"")])
-    check("q while paused is ignored (no quit prompt)",
-          scr.has("PAUSED") and not scr.has("QUIT?"),
-          f"PAUSED={scr.has('PAUSED')} QUIT?={scr.has('QUIT?')}")
+                            [(0.5, b""), (0.2, b"q"), (0.3, b""),
+                             (0.2, b"q"), (0.4, b""), (0.2, b"\x1b"),
+                             (0.3, b""), (0.2, b"y")])
+    check("q toggles pause (no quit prompt)",
+          code == 0 and not scr.has("PAUSED") and not scr.has("QUIT?"),
+          f"exit={code} PAUSED={scr.has('PAUSED')} QUIT?={scr.has('QUIT?')}")
 
     # 6. Game over: soft-drop spam tops out the board; q at game over quits.
     pid, fd, screen, game_over = top_out(binary)
@@ -331,7 +352,9 @@ def main():
         restarted_ok = (not screen.has("GAME OVER")) and screen.value_after("LEVEL") == "9"
         check("restart keeps start level 9", restarted_ok,
               f"LEVEL={screen.value_after('LEVEL')!r} gameover={screen.has('GAME OVER')}")
-        os.write(fd, b"q")
+        os.write(fd, b"q")  # q pauses now — must NOT quit from play
+        time.sleep(0.2)
+        os.write(fd, b"\x1b")  # Esc opens the quit prompt
         time.sleep(0.2)
         os.write(fd, b"y")
         time.sleep(0.3)
@@ -342,13 +365,13 @@ def main():
         os.close(fd)
         _, status = os.waitpid(pid, 0)
         code = os.WEXITSTATUS(status) if os.WIFEXITED(status) else -1
-        check("restart then q,y exits 0", code == 0, f"exit={code}")
+        check("restart then Esc,y exits 0", code == 0, f"exit={code}")
     else:
         os.kill(pid, 9)
         os.waitpid(pid, 0)
         os.close(fd)
         check("restart keeps start level 9", False, "game over never reached")
-        check("restart then q,y exits 0", False, "game over never reached")
+        check("restart then Esc,y exits 0", False, "game over never reached")
 
     # 8. The active piece visibly falls over time (no input).
     fall_check(binary)

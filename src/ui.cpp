@@ -8,6 +8,7 @@
 #include <cstdio>
 
 #include "game.h"
+#include "score_history.h"
 
 #include <cstring>
 
@@ -20,20 +21,29 @@ namespace
 // Frame period for the ~59.73 fps gravity clock (ms).
 const int kFrameMs = 16;
 
-// Outer margin: the UI never touches the terminal edge (user play-test
-// 2026-12-25: "needs more spacing").
-const int kMarginY = 1;
-const int kMarginX = 2;
-
 // Right-panel geometry (GB layout: SCORE / LEVEL / LINES / NEXT).
-// Two blank columns between the board border and the panel.
-const int kPanelX = kMarginX + kBoardWidth * 2 + 4;
+// The whole play layout — bordered board (kBoardWidth*2 + 2 cols),
+// a 2-col gutter, then the kPanelW-wide panel — is centred in the
+// terminal every frame (user feedback 2026-12-25: gameplay was not
+// centred like the menus).
 const int kPanelW = 10;
+const int kPlayTotalW = kBoardWidth * 2 + 2 + 2 + kPanelW;  // 34 cols
+const int kPlayTotalH = kBoardHeight + 2;                   // 20 rows
 
-// Filled block glyph (U+2588) doubled horizontally: every game cell
-// occupies two terminal columns so cells render square. UTF-8 bytes;
-// ncurses passes them through in the locale set by runPlayLoop().
-const char kBlockWide[] = "\u2588\u2588";
+// Per-piece dithered textures (user feedback 2026-12-25: GB pieces have
+// a per-type "rock" characteristic — they are not plain solid fill).
+// Every game cell occupies two terminal columns so cells render square;
+// each glyph pair repeats for every cell of its piece. Indexed by
+// PieceType (game.h enum order: I, O, T, S, Z, J, L).
+const char* const kPieceGlyphs[kPieceCount] = {
+    "\u2591\u2591",  // I: light shade
+    "\u2592\u2592",  // O: medium shade
+    "\u2593\u2593",  // T: dense shade
+    "\u2591\u2592",  // S: light/medium
+    "\u2592\u2591",  // Z: medium/light
+    "\u2593\u2591",  // J: dense/light
+    "\u2591\u2593",  // L: light/dense
+};
 
 // Monochrome LCD palette (user feedback round 3, authoritative):
 // the original DMG screen was a greenish/grey monochrome LCD. Pair 1 is
@@ -55,17 +65,17 @@ void initColors()
   bkgd(COLOR_PAIR(1) | ' ');
 }
 
-void drawBlock(int y, int x)
+void drawCell(int y, int x, const char* glyph)
 {
   if (g_color)
     attron(COLOR_PAIR(1));
-  mvaddstr(y, x, kBlockWide);
+  mvaddstr(y, x, glyph);
   if (g_color)
     attroff(COLOR_PAIR(1));
 }
 
 // Right panel: four equal 4-row boxes, one blank gutter row between
-// them (rows 0-3, 5-8, 10-13, 15-18), all left-aligned at kPanelX.
+// them (rows 0-3, 5-8, 10-13, 15-18), left-aligned at the panel X.
 const int kBoxH = 4;
 const int kBoxY[4] = {0, 5, 10, 15};
 
@@ -111,63 +121,110 @@ void drawNextPiece(int y, int x, int piece)
 {
   int cells[4][2];
   pieceCells(piece, 0, cells);
+  const char* glyph = kPieceGlyphs[piece % kPieceCount];
   for (int c = 0; c < 4; c++)
-    drawBlock(y + 1 + cells[c][1], x + 1 + cells[c][0] * 2);
+    drawCell(y + 1 + cells[c][1], x + 1 + cells[c][0] * 2, glyph);
 }
 
-// Overlay line anchored at the same spot for every status message
-// (PAUSED / QUIT? / GAME OVER), centered-ish over the playfield.
-const int kOverlayY = 9;
-const int kOverlayX = 2;
-
-void drawOverlay(const char* line1, const char* line2 = nullptr)
+// Overlay status lines (PAUSED / QUIT? / GAME OVER) centred over the
+// board interior: (bx, by) is its top-left cell, interiorW its width.
+void drawOverlay(int bx, int by, int interiorW, const char* line1,
+                 const char* line2 = nullptr)
 {
   attron(A_BOLD | A_REVERSE);
-  mvaddstr(kMarginY + kOverlayY, kMarginX + kOverlayX, line1);
+  const int len1 = static_cast<int>(std::strlen(line1));
+  mvaddstr(by + kBoardHeight / 2 - 1,
+           bx + (interiorW - len1) / 2, line1);
   if (line2)
-    mvaddstr(kMarginY + kOverlayY + 1, kMarginX + kOverlayX, line2);
+  {
+    const int len2 = static_cast<int>(std::strlen(line2));
+    mvaddstr(by + kBoardHeight / 2,
+             bx + (interiorW - len2) / 2, line2);
+  }
   attroff(A_BOLD | A_REVERSE);
+}
+
+// Top-left corner of the centred play layout (clamped to 0,0).
+void playOrigin(int& ox, int& oy)
+{
+  const int maxy = getmaxy(stdscr), maxx = getmaxx(stdscr);
+  ox = (maxx - kPlayTotalW) / 2;
+  oy = (maxy - kPlayTotalH) / 2;
+  if (ox < 0) ox = 0;
+  if (oy < 0) oy = 0;
 }
 
 void draw(const Game& game, bool paused, bool quitConfirm)
 {
   erase();
 
-  // Bordered playfield on the left; each game cell is two terminal
-  // columns wide (board col x -> cols 2x+1..2x+2).
-  drawBorder(kMarginY, kMarginX, kBoardWidth * 2 + 2, kBoardHeight + 2);
-  for (int y = 0; y < kBoardHeight; y++)
-    for (int x = 0; x < kBoardWidth; x++)
-      if (game.cellAt(y, x) != 0)
-        drawBlock(kMarginY + y + 1, kMarginX + x * 2 + 1);
+  // Centre the whole play layout in the terminal (recomputed every
+  // frame, so KEY_RESIZE just works).
+  int ox, oy;
+  playOrigin(ox, oy);
+  const int panelX = ox + kBoardWidth * 2 + 4;
 
-  int cells[4][2];
-  pieceCells(game.currentPiece(), game.currentRotation(), cells);
-  for (int c = 0; c < 4; c++)
-    drawBlock(kMarginY + game.currentRow() + 1 + cells[c][1],
-              kMarginX + (game.currentCol() + cells[c][0]) * 2 + 1);
+  // GB line-flash: completed rows blink before they clear. Toggle with
+  // the frame counter (~30 Hz at the ~60 fps frame loop).
+  static int frameCount = 0;
+  frameCount++;
+  const bool flashOn = (frameCount & 1) == 0;
+
+  // Bordered playfield on the left; each game cell is two terminal
+  // columns wide (board col x -> cols 2x+1..2x+2). Board cells store
+  // piece+1, so every piece type keeps its own dithered texture.
+  drawBorder(oy, ox, kBoardWidth * 2 + 2, kBoardHeight + 2);
+  for (int y = 0; y < kBoardHeight; y++)
+  {
+    const bool blink = game.flashing() && game.rowFlashing(y);
+    if (blink && !flashOn)
+      continue;
+    for (int x = 0; x < kBoardWidth; x++)
+    {
+      const int v = game.cellAt(y, x);
+      if (v != 0)
+        drawCell(oy + y + 1, ox + x * 2 + 1,
+                 kPieceGlyphs[(v - 1) % kPieceCount]);
+    }
+  }
+
+  // Active piece: suppressed while flashing — the locked piece's cells
+  // are already on the board and must blink with their rows.
+  if (!game.flashing())
+  {
+    int cells[4][2];
+    pieceCells(game.currentPiece(), game.currentRotation(), cells);
+    const char* glyph = kPieceGlyphs[game.currentPiece() % kPieceCount];
+    for (int c = 0; c < 4; c++)
+      drawCell(oy + game.currentRow() + 1 + cells[c][1],
+               ox + (game.currentCol() + cells[c][0]) * 2 + 1, glyph);
+  }
 
   // Right panel, top to bottom: SCORE, LEVEL, LINES, NEXT — equal
   // 4-row boxes with a one-row gutter between them.
   char buf[32];
   std::snprintf(buf, sizeof(buf), "%d", game.score());
-  drawBox(kMarginY + kBoxY[0], kPanelX, kPanelW, kBoxH, "SCORE", buf);
+  drawBox(oy + kBoxY[0], panelX, kPanelW, kBoxH, "SCORE", buf);
   std::snprintf(buf, sizeof(buf), "%d", game.level());
-  drawBox(kMarginY + kBoxY[1], kPanelX, kPanelW, kBoxH, "LEVEL", buf);
+  drawBox(oy + kBoxY[1], panelX, kPanelW, kBoxH, "LEVEL", buf);
   std::snprintf(buf, sizeof(buf), "%d", game.lines());
-  drawBox(kMarginY + kBoxY[2], kPanelX, kPanelW, kBoxH, "LINES", buf);
-  drawBox(kMarginY + kBoxY[3], kPanelX, kPanelW, kBoxH, "NEXT", "");
-  drawNextPiece(kMarginY + kBoxY[3], kPanelX, game.nextPiece());
+  drawBox(oy + kBoxY[2], panelX, kPanelW, kBoxH, "LINES", buf);
+  drawBox(oy + kBoxY[3], panelX, kPanelW, kBoxH, "NEXT", "");
+  drawNextPiece(oy + kBoxY[3], panelX, game.nextPiece());
 
-  if (paused) drawOverlay("PAUSED");
-  if (quitConfirm) drawOverlay("QUIT? (y/n)");
+  if (paused) drawOverlay(ox + 1, oy + 1, kBoardWidth * 2, "PAUSED");
+  if (quitConfirm)
+    drawOverlay(ox + 1, oy + 1, kBoardWidth * 2, "QUIT? (y/n)");
   refresh();
 }
 
 void drawGameOver(const Game& game)
 {
   draw(game, false, false);
-  drawOverlay("GAME OVER", "any key: restart, q/Esc: quit");
+  int ox, oy;
+  playOrigin(ox, oy);
+  drawOverlay(ox + 1, oy + 1, kBoardWidth * 2, "GAME OVER",
+              "any key: restart");
   refresh();
 }
 
@@ -182,7 +239,7 @@ bool handleKey(Game& game, int ch, bool& paused, bool& quitConfirm,
     return quit;
   }
   // While paused, only the pause toggle is accepted (SPEC §3).
-  if (paused && ch != 'p')
+  if (paused && ch != 'p' && ch != 'q')
     return quit;
   switch (ch)
   {
@@ -207,9 +264,9 @@ bool handleKey(Game& game, int ch, bool& paused, bool& quitConfirm,
       game.rotateCCW();
       break;
     case 'p':
+    case 'q':  // q is the pause toggle, like p (user-confirmed).
       paused = !paused;
       break;
-    case 'q':
     case 27:  // Esc: quit with confirmation in play mode (SPEC §3).
       quitConfirm = true;
       break;
@@ -260,6 +317,22 @@ void playSession(Game& game)
     if (game.isGameOver())
     {
       drawGameOver(game);
+      // Save score history on game-over.
+      {
+        static const std::string scores_path =
+            std::string(std::getenv("HOME") ? std::getenv("HOME") : ".") + "/.aitetris/scores.json";
+        auto hist = ScoreHistory::load(scores_path);
+        ScoreEntry entry;
+        entry.score = game.score();
+        entry.level = game.level();
+        entry.timestamp = "";
+        const char* dataset = std::getenv("AITETRIS_DATASET");
+        entry.dataset = dataset ? dataset : "";
+        entry.player_type = "human";
+        hist.append(entry);
+        if (!std::getenv("AITETRIS_NO_SAVE"))
+          hist.save(scores_path);
+      }
       timeout(-1);  // Wait for a keypress: restart, or q/Esc to quit.
       int overKey = getch();
       timeout(kFrameMs);
@@ -287,6 +360,14 @@ enum class MenuScreen
   kLevel,
 };
 
+// Menu box geometry. Widths keep the key-binding help line fully inside
+// the border (user feedback 2026-12-25: the words sat outside the box —
+// the help text was as wide as the old box interior and touched the
+// right border). Mouse click mapping recomputes the same constants.
+const int kMenuH = 9;
+const int kMainMenuW = 36;
+const int kLevelMenuW = 36;
+
 // Main-menu entries. NEW GAME leads to the level picker; EXIT leaves.
 const char* const kMainItems[] = {"NEW GAME", "EXIT"};
 const int kMainItemCount = 2;
@@ -307,7 +388,7 @@ void drawMainMenu(int selected)
 {
   erase();
   const int maxy = getmaxy(stdscr), maxx = getmaxx(stdscr);
-  const int w = 30, h = 9;
+  const int w = kMainMenuW, h = kMenuH;
   int y, x;
   boxOrigin(maxy, maxx, w, h, y, x);
   drawBorder(y, x, w, h);
@@ -341,7 +422,7 @@ void drawLevelMenu(int selected)
 {
   erase();
   const int maxy = getmaxy(stdscr), maxx = getmaxx(stdscr);
-  const int w = 34, h = 9;
+  const int w = kLevelMenuW, h = kMenuH;
   int y, x;
   boxOrigin(maxy, maxx, w, h, y, x);
   drawBorder(y, x, w, h);
@@ -414,7 +495,7 @@ void runShell()
       const int maxy = getmaxy(stdscr), maxx = getmaxx(stdscr);
       if (screen == MenuScreen::kMain)
       {
-        const int w = 30, h = 9;
+        const int w = kMainMenuW, h = kMenuH;
         int y, x;
         boxOrigin(maxy, maxx, w, h, y, x);
         for (int i = 0; i < kMainItemCount; i++)
@@ -426,7 +507,7 @@ void runShell()
       }
       else
       {
-        const int w = 34, h = 9;
+        const int w = kLevelMenuW, h = kMenuH;
         int y, x;
         boxOrigin(maxy, maxx, w, h, y, x);
         for (int i = 0; i <= 9; i++)
