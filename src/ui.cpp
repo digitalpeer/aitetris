@@ -264,9 +264,9 @@ bool handleKey(Game& game, int ch, bool& paused, bool& quitConfirm,
       game.rotateCCW();
       break;
     case 'p':
-    case 'q':  // q is the pause toggle, like p (user-confirmed).
       paused = !paused;
       break;
+    case 'q':
     case 27:  // Esc: quit with confirmation in play mode (SPEC §3).
       quitConfirm = true;
       break;

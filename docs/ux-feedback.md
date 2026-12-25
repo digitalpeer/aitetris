@@ -78,3 +78,11 @@ Also landed this round (previously confirmed by user): GB line-flash (12
 frames, user confirmed it matches the real game), q = pause toggle like p,
 Esc = quit with confirmation. Unit tests updated for the flash delay (all
 10 cases green); e2e updated for q-semantics and the centred playfield.
+
+## 2026-12-25 (clarification) — q key behavior
+
+User clarified: pressing `q` in gameplay opens the quit-confirm prompt (game continues in background). User wants the game to stop when quit-confirm is shown, not continue playing.
+
+**Current behavior**: `q` is pause toggle (like `p`). User wants `q` to be quit-with-confirmation.
+
+**Action needed**: Swap q/Esc semantics — `q` should quit-confirm, `p` should pause.
