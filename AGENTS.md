@@ -1,0 +1,18 @@
+# AGENTS.md — aitetris conventions
+
+Rules for agents (coder/reviewer/tester) working in this repo.
+
+- C++ style: **Allman braces** — opening and closing braces each on
+  their own line, matching the `legacy/` archive. 2-space indent.
+- `legacy/` is the archived old C++ game: style reference only, never
+  modify.
+- `src/game.{h,cpp}`: pure game logic, no I/O. `src/ui.cpp`: the only
+  file that includes ncurses.
+- Board rendering: each game cell occupies **two terminal columns**
+  (doubled U+2588 glyph); playfield interior is 20 columns wide, right
+  panel starts at column 23.
+- Tests: `ctest` (Catch2, `tests/test_game.cpp`) and
+  `tests/e2e_pty.py` (PTY harness; forces `LC_ALL=C` internally —
+  do not remove, the byte-per-cell emulator needs single-byte ACS).
+- Commits: one-line summary, blank line, concise description. No
+  `Co-authored-by` trailers.
