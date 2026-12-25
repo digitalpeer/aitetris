@@ -76,12 +76,16 @@ CSV columns (superset — record more than the model consumes):
   middle->T, lslant/rslant->S/Z or L/J is ambiguous) else C5.0 missing (`?`).
 - Format-compat test stays: one legacy `middle.data` trains + classifies.
 
-## Open questions for the user
+## Resolved (user, 2026-12-25)
 
-1. Confirm the training target is imitation of human placement (the tree learns
-   *your* moves — the educational point), not heuristic-optimal play.
-2. Backstory on the legacy "(0-14)" prompt: was there ever a 15-wide board
-   variant, or is it just a bug? (Affects how much to trust legacy `.data`
-   beyond format.)
-3. Anything from the original AITetris the user remembers about inputs/outputs
-   worth mirroring (e.g. did it ever use the next piece)?
+1. **Training target: imitation — confirmed.** The tree learns the
+   player's placement choices (the educational point), not
+   heuristic-optimal play.
+2. **Legacy "(0-14)" prompt: bug — confirmed.** Not a 15-wide variant.
+   The 0-9 clamp (UI side) and the label-side clamp (WP4) are final.
+   Legacy `.data` beyond format stays low-trust (seed files are
+   one-line placeholders).
+3. **Next-piece awareness: include it.** Legacy did not use the next
+   piece; the user agrees it should have. `next_piece` is a schema
+   feature (enables I-piece column reservation and better-informed
+   labels).
