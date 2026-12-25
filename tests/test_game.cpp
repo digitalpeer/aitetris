@@ -6,24 +6,29 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-namespace {
+namespace
+{
 
 
 // Drop the current piece straight down until it locks.
-void dropToBottom(tetris::Game& game) {
-  while (game.softDrop()) {
+void dropToBottom(tetris::Game& game)
+{
+  while (game.softDrop())
+  {
   }
 }
 
 // Clear one line: fill the bottom row except cols 3..6, drop a horizontal I.
-void clearOneLine(tetris::Game& game) {
+void clearOneLine(tetris::Game& game)
+{
   for (int x = 0; x < tetris::kBoardWidth; x++)
     if (x < 3 || x > 6) game.debugSetCell(17, x, 1);
   game.debugSetCurrent(tetris::PieceI, 3, 0, 0);
   dropToBottom(game);
 }
 
-int maxCellX(const tetris::Game& game) {
+int maxCellX(const tetris::Game& game)
+{
   int cells[4][2];
   tetris::pieceCells(game.currentPiece(), game.currentRotation(), cells);
   int maxX = 0;
@@ -33,13 +38,15 @@ int maxCellX(const tetris::Game& game) {
 }
 
 // Fill the bottom `rows` rows of the board except one column.
-void fillBottomRowsExceptCol(tetris::Game& game, int rows, int col) {
+void fillBottomRowsExceptCol(tetris::Game& game, int rows, int col)
+{
   for (int y = tetris::kBoardHeight - rows; y < tetris::kBoardHeight; y++)
     for (int x = 0; x < tetris::kBoardWidth; x++)
       if (x != col) game.debugSetCell(y, x, 1);
 }
 
-TEST_CASE("movement bounds") {
+TEST_CASE("movement bounds")
+{
   tetris::Game game;
   game.setSeed(1);
   REQUIRE(game.currentRow() == 0);  // Pieces spawn at the top.
@@ -53,7 +60,8 @@ TEST_CASE("movement bounds") {
   REQUIRE(!game.moveRight());
 }
 
-TEST_CASE("rotation") {
+TEST_CASE("rotation")
+{
   tetris::Game game;
   game.setSeed(2);
   game.debugSetCurrent(tetris::PieceT, 3, 0, 0);
@@ -71,7 +79,8 @@ TEST_CASE("rotation") {
   REQUIRE(game.currentRotation() == 3);
 }
 
-TEST_CASE("line clear") {
+TEST_CASE("line clear")
+{
   // 1-line clear: fill the bottom row except cols 3..6, drop an I piece.
   {
     tetris::Game game;
@@ -102,7 +111,8 @@ TEST_CASE("line clear") {
   }
 }
 
-TEST_CASE("scoring") {
+TEST_CASE("scoring")
+{
   // GB table: 40 * (level+1) per line; start level 9 -> 400 per line.
   tetris::Game game(9);
   REQUIRE(game.level() == 9);
@@ -124,14 +134,17 @@ TEST_CASE("scoring") {
   REQUIRE(game2.score() == 560);
 }
 
-TEST_CASE("score table") {
+TEST_CASE("score table")
+{
   // GB table for 1..4 lines at levels 0 and 9: table[n] * (level+1),
   // plus 1 point per soft-dropped row. A vertical I dropped down a
   // prepared well always lands with its bottom on the last row: 14 drops.
   const int expectedPoints[5] = {0, 40, 100, 300, 1200};
   const int startLevels[2] = {0, 9};
-  for (int s = 0; s < 2; s++) {
-    for (int rows = 1; rows <= 4; rows++) {
+  for (int s = 0; s < 2; s++)
+  {
+    for (int rows = 1; rows <= 4; rows++)
+    {
       tetris::Game game(startLevels[s]);
       fillBottomRowsExceptCol(game, rows, 5);
       game.debugSetCurrent(tetris::PieceI, 3, 0, 1);  // Vertical I at col 5.
@@ -144,7 +157,8 @@ TEST_CASE("score table") {
   }
 }
 
-TEST_CASE("start level clamp") {
+TEST_CASE("start level clamp")
+{
   // Player-chosen start level is clamped to the GB A-TYPE range 0..9.
   REQUIRE(tetris::Game(-3).level() == 0);
   REQUIRE(tetris::Game(0).level() == 0);
@@ -161,10 +175,12 @@ TEST_CASE("start level clamp") {
   REQUIRE(game.level() == tetris::kMaxLevel);
 }
 
-TEST_CASE("score cap") {
+TEST_CASE("score cap")
+{
   // Score clamps at 999999 (GB max).
   tetris::Game game;
-  for (int i = 0; i < 900; i++) {
+  for (int i = 0; i < 900; i++)
+  {
     for (int y = 14; y < 18; y++)
       for (int x = 0; x < tetris::kBoardWidth; x++)
         if (x != 5) game.debugSetCell(y, x, 1);
@@ -174,7 +190,8 @@ TEST_CASE("score cap") {
   REQUIRE(game.score() == tetris::kScoreCap);
 }
 
-TEST_CASE("gravity table") {
+TEST_CASE("gravity table")
+{
   const int expected[21] = {53, 49, 45, 41, 37, 33, 28, 22, 17, 11,
                             10, 9, 8, 7, 6, 6, 5, 5, 4, 4, 3};
   for (int i = 0; i <= tetris::kMaxLevel; i++)
@@ -184,7 +201,8 @@ TEST_CASE("gravity table") {
     REQUIRE(tetris::kGravityFrames[i] <= tetris::kGravityFrames[i - 1]);
 }
 
-TEST_CASE("gravity timing") {
+TEST_CASE("gravity timing")
+{
   // Level 0: one row per 53 frames.
   tetris::Game game;
   game.setSeed(5);
@@ -206,7 +224,8 @@ TEST_CASE("gravity timing") {
   REQUIRE(game20.currentRow() == 1);
 }
 
-TEST_CASE("spawn and game over") {
+TEST_CASE("spawn and game over")
+{
   // Fill every cell except column 0: no row can clear, and the next
   // spawn must collide -> game over.
   tetris::Game game;

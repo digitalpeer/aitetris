@@ -6,13 +6,16 @@
 #include <cstring>
 #include <iostream>
 
-namespace {
+namespace
+{
 
 // Parse the optional start-level argument; clamp to the GB A-TYPE range.
-int parseStartLevel(const char* text) {
+int parseStartLevel(const char* text)
+{
   char* end = nullptr;
   long value = std::strtol(text, &end, 10);
-  if (end == text || *end != '\0') {
+  if (end == text || *end != '\0')
+  {
     std::cerr << "error: start level must be an integer 0-"
               << tetris::kMaxStartLevel << "\n";
     std::exit(1);
@@ -22,8 +25,10 @@ int parseStartLevel(const char* text) {
 
 }  // namespace
 
-int main(int argc, char** argv) {
-  if (argc >= 2 && std::strcmp(argv[1], "play") == 0) {
+int main(int argc, char** argv)
+{
+  if (argc >= 2 && std::strcmp(argv[1], "play") == 0)
+  {
     int startLevel = 0;
     if (argc >= 3) startLevel = parseStartLevel(argv[2]);
     tetris::Game game(startLevel);
