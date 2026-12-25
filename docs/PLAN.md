@@ -178,10 +178,40 @@ scope.
 
 ---
 
+---
+
+## WP7 — `wp-gb-shell` (M2, user request 2026-12-24/25)
+
+**Scope.** Startup shell + GB-mimic menu: bare `aitetris` (no CLI args)
+shows a Game Boy-style mode-select menu (mimic docs/refs screenshots;
+monochrome LCD greenish-grey palette per ux-feedback round 3 — color only
+for extra stats), with session-management screen(s) (list/new/use/delete/
+retrain, wrapping WP4 commands) and a Start action that enters the game.
+CLI parameters (`play`, `autoplay`, `session …`) bypass the menu. Mouse
+click on menu items best-effort; keyboard always works.
+
+**Files touched (new):** `src/shell.{h,cpp}`; `src/main.cpp` (no-arg
+dispatch); `src/ui.{h,cpp}` (shared palette); tests.
+
+**Acceptance criteria (coder):**
+- Bare `aitetris` shows the menu; mode select + session screens navigate
+  (arrows/Enter, mouse click best-effort); Start enters play; quit exits.
+- Menu look matches the GB reference screenshots (monochrome LCD tint),
+  consistent with the ui-polish board look.
+- All CLI subcommands still work as direct modes (no menu).
+
+**Acceptance criteria (tester):**
+- e2e_pty: bare startup → menu → keyboard nav → game starts; existing
+  tests green; zero warnings under both compilers.
+
+**Dependencies:** WP4, WP5, ui-polish branch merged. **Blocks:** nothing.
+
+---
+
 ## Milestones
 
 - **M1 (play-test gate):** WP1, WP2 — user plays Game-Boy-style Tetris.
-- **M2:** WP3, WP4, WP5 — train a session, watch the tree autoplay.
+- **M2:** WP3, WP4, WP5, WP7 — train a session, watch the tree autoplay, GB menu shell.
 - **M3:** WP6 — professional layout and docs.
 
 ## Risks / notes
