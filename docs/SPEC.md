@@ -206,7 +206,9 @@ Legacy modes `w`/`c` from the 2002 CLI map to `train` and (approximately)
   discrete feature values are clamped to the model's declared domain before
   classification (the vendored `Error()` exits the process after 10 errors).
 - **Features (attributes):** piece, next piece, 10 column-height attributes
-  (0–18), total holes, bumpiness — full schema and rationale in
+  (0–18), total holes, bumpiness — 14 inputs total; exact input/output
+  reference for the educational side of the project: `docs/DECISION-TREE.md`;
+  full schema and rationale in
   `docs/training-schema.md`. Legacy `.data` files remain loadable (their
   0–15 heights are a subset of 0–18).
 - **Class (label):** the move as two digits `OH` — canonical orientation

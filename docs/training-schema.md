@@ -56,9 +56,11 @@ CSV columns (superset — record more than the model consumes):
 
 ## Model schema (C5.0 `.data`/`.names`)
 
-- Features: `piece`, `next`, `h0..h9`, `holes`, `bump` (20 attributes).
-  Piece/next enumerated; heights enumerated 0-18; holes/bump continuous
-  (C5.0 bins numerics itself).
+- Features: `piece`, `next`, `h0..h9`, `holes`, `bump` (14 attributes;
+  constant-valued columns are dropped by the trainer, so a model may declare
+  fewer). Piece/next enumerated; heights enumerated 0-18; holes/bump
+  continuous (C5.0 bins numerics itself). Plain-language reference: see
+  `docs/DECISION-TREE.md`.
 - Class: two-digit `OH` string (orient first, hcol second) — legacy-compatible
   format; `.names` answer enumeration 00-39 covers all, canonical orient uses a
   per-piece subset (O rows only ever use 00-09, etc.).
