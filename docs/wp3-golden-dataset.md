@@ -1,5 +1,8 @@
 # WP3 spec: Golden dataset + pre-trained decision-tree demo
 
+> NOTE 2026-12-25: trainer decision superseded — see docs/wp3b-c50.md
+> (real C5.0 1.17 from contrib/, verified working on dp9; sklearn dropped).
+
 Status: drafted 2026-12-24, not started. Prereq: user confirms WP1/WP2
 build is playable (bigger board, Allman style).
 
