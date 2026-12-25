@@ -60,16 +60,13 @@ void initColors()
   const bool wide = COLORS >= 256;
   // Grey hue (user request 2026-12-25): dark-grey pixels on a light
   // grey panel — neutral monochrome LCD, no green tint.
+  // User rule (2026-12-25): the app MUST control both glyph and
+  // background colors — do not leave the background to the terminal
+  // theme. Fixed light LCD scheme: dark glyphs on a white panel.
+  (void)wide;
   if (wide)
-  {
-    init_color(2, 85, 85, 85);       // grey pixels
-    init_color(3, 225, 225, 225);    // near-white LCD panel (light theme:
-    init_pair(1, 2, 3);              // user said dark-on-mid grey was hard
-  }                                   // to see 2026-12-25)
-  else
-  {
-    init_pair(1, COLOR_WHITE, -1);  // ncurses has no GREY; white-on-default is the neutral option
-  }
+    init_color(2, 30, 30, 30);  // near-black glyphs, soft on white
+  init_pair(1, 2, COLOR_WHITE);
   g_color = true;
   // Tint the whole screen like an LCD panel: erase() then fills with it.
   bkgd(COLOR_PAIR(1) | ' ');
