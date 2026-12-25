@@ -24,10 +24,12 @@ the AI plays Tetris using the trained tree while the user watches.
    - board density; bumpiness (sum of |height[c] - height[c+1]|)
    - landing column (one-hot or index); piece type; next piece; level bucket
    - label: the action taken (or reward: lines cleared)
-3. **Training** — C5.0 decision tree (R C50 package if available on dp9;
-   otherwise a small Python C5.0-style implementation — check environment
-   first, decide in the WP brief). Output: model file + human-readable
-   rule dump (`tools/tree_rules.py` or export from trainer).
+3. **Training** — Python sklearn `DecisionTreeClassifier` (sklearn
+   1.10 is installed on dp9; R/C50 is NOT available and installing it
+   would need network approval — out of scope for now; a faithful
+   C5.0-style trainer can be a later WP). Model saved with joblib;
+   `tools/train_tree.py` also exports a human-readable rule dump
+   (indented text rules).
 4. **`--demo` mode** — `aitetris play --demo <model>`: at each piece
    spawn, query the model with the current board; execute the predicted
    action with a visible delay (~150ms/action) so a human can follow.
