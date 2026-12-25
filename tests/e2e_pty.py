@@ -177,6 +177,64 @@ def top_out(binary, start_level="9", budget=60.0):
     return pid, fd, screen, game_over
 
 
+
+# Characters the VT100 border charset leaks into the interior sampling
+# window in a C locale (q/j/x/l/m/k are ACS box letters). Block glyphs
+# (any encoding) never consist solely of these.
+_LEAK = set("qjxlmk")
+
+
+def occupied_playfield_rows(screen):
+    """Row indices (playfield interior 1..18) holding piece cells."""
+    rows = set()
+    for y in range(1, 19):
+        for x in range(1, 21):  # double-width cells: board col x -> cols 2x+1, 2x+2
+            c = screen.grid[y][x]
+            if c != " " and c not in _LEAK:
+                rows.add(y)
+                break
+    return rows
+
+
+def fall_check(binary):
+    """No-input session: pieces must fall and stack at the bottom.
+
+    User-reported bug was 'pieces not falling, just seeing pieces at the
+    bottom'. At start level 9 gravity is 11 frames/row (~0.18 s/row), so
+    the bottom playfield row (grid row 18, interior cols 1..20) is empty
+    early and occupied after a few seconds of no input. Glyph-agnostic:
+    only space vs non-space in the interior.
+    """
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execvp(binary, [binary, "play", "9"])
+        os._exit(127)
+    set_winsize(fd)
+    screen = Screen()
+    early = late = None
+    t0 = time.time()
+    while time.time() - t0 < 8.0:
+        drain(fd, screen, timeout=0.05)
+        el = time.time() - t0
+        if early is None and el >= 1.0:
+            early = occupied_playfield_rows(screen)
+        if el >= 6.0:
+            late = occupied_playfield_rows(screen)
+            break
+    os.kill(pid, 9)
+    os.waitpid(pid, 0)
+    os.close(fd)
+    check("bottom row empty early (no input)", 18 not in (early or set()),
+          f"early rows={sorted(early) if early else None}")
+    # The active piece must be VISIBLE falling from the top early on.
+    # A build that never renders the active piece (the original bug)
+    # fails here even though locked cells still appear at the bottom.
+    check("active piece visible near top early", bool(early & set(range(1, 7))),
+          f"early rows={sorted(early) if early else None}")
+    check("pieces fall and stack at the bottom", bool(late) and 18 in late,
+          f"late rows={sorted(late) if late else None}")
+
+
 FAILURES = []
 
 
@@ -189,6 +247,10 @@ def check(name, cond, detail=""):
 
 def main():
     os.environ["TERM"] = os.environ.get("TERM") or "xterm-256color"
+    # C locale: ncurses emits single-byte ACS box characters, which is
+    # what the byte-per-cell emulator expects. In a UTF-8 locale ncurses
+    # emits multi-byte box drawing and the emulator grid corrupts.
+    os.environ["LC_ALL"] = "C"
     binary = sys.argv[1] if len(sys.argv) > 1 else "./build-gcc/aitetris"
     print(f"E2E harness for: {binary}")
 
@@ -260,12 +322,11 @@ def main():
     if game_over:
         time.sleep(0.3)
         os.write(fd, b" ")  # any key restarts
-        time.sleep(0.5)
-        while True:
+        # Under load the game can pause mid-frame; drain for a fixed
+        # window so the sampled screen is a complete frame.
+        t_end = time.time() + 3.0
+        while time.time() < t_end:
             if not drain(fd, screen, timeout=0.05):
-                break
-            r, _, _ = select.select([fd], [], [], 0.05)
-            if not r:
                 break
         restarted_ok = (not screen.has("GAME OVER")) and screen.value_after("LEVEL") == "9"
         check("restart keeps start level 9", restarted_ok,
@@ -288,6 +349,9 @@ def main():
         os.close(fd)
         check("restart keeps start level 9", False, "game over never reached")
         check("restart then q,y exits 0", False, "game over never reached")
+
+    # 8. The active piece visibly falls over time (no input).
+    fall_check(binary)
 
     print()
     if FAILURES:

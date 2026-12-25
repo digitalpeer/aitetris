@@ -7,7 +7,8 @@
 
 #include <random>
 
-namespace tetris {
+namespace tetris
+{
 
 constexpr int kBoardWidth = 10;
 constexpr int kBoardHeight = 18;
@@ -17,7 +18,8 @@ constexpr int kMaxStartLevel = 9;  // GB A-TYPE: player picks 0..9.
 constexpr long kScoreCap = 999999;
 
 // Clamp a player-chosen start level to the GB A-TYPE range 0..9.
-inline int clampStartLevel(int level) {
+inline int clampStartLevel(int level)
+{
   if (level < 0) return 0;
   if (level > kMaxStartLevel) return kMaxStartLevel;
   return level;
@@ -27,7 +29,8 @@ inline int clampStartLevel(int level) {
 // Source: tetris.wiki ROM table (SPEC §3).
 extern const int kGravityFrames[kMaxLevel + 1];
 
-enum PieceType {
+enum PieceType
+{
   PieceI = 0,
   PieceO,
   PieceT,
@@ -40,7 +43,8 @@ enum PieceType {
 // Cells of a piece at a given rotation: out[c] = {x, y} in box coords.
 void pieceCells(int piece, int rotation, int out[4][2]);
 
-class Game {
+class Game
+{
  public:
   explicit Game(int startLevel = 0);
 
@@ -56,20 +60,56 @@ class Game {
   // Advance gravity by one frame (call once per frame, ~59.73 Hz).
   void tick();
 
-  bool isGameOver() const { return gameOver_; }
-  int cellAt(int row, int col) const { return board_[row][col]; }
-  int score() const { return score_; }
-  int lines() const { return lines_; }
-  int level() const { return level_; }
-  int currentPiece() const { return currentPiece_; }
-  int nextPiece() const { return nextPiece_; }
-  int currentCol() const { return currentCol_; }
-  int currentRow() const { return currentRow_; }
-  int currentRotation() const { return currentRotation_; }
-  int startLevel() const { return startLevel_; }
+  bool isGameOver() const
+  {
+    return gameOver_;
+  }
+  int cellAt(int row, int col) const
+  {
+    return board_[row][col];
+  }
+  int score() const
+  {
+    return score_;
+  }
+  int lines() const
+  {
+    return lines_;
+  }
+  int level() const
+  {
+    return level_;
+  }
+  int currentPiece() const
+  {
+    return currentPiece_;
+  }
+  int nextPiece() const
+  {
+    return nextPiece_;
+  }
+  int currentCol() const
+  {
+    return currentCol_;
+  }
+  int currentRow() const
+  {
+    return currentRow_;
+  }
+  int currentRotation() const
+  {
+    return currentRotation_;
+  }
+  int startLevel() const
+  {
+    return startLevel_;
+  }
 
   // Test hooks: direct board/piece setup for unit tests.
-  void debugSetCell(int row, int col, int value) { board_[row][col] = value; }
+  void debugSetCell(int row, int col, int value)
+  {
+    board_[row][col] = value;
+  }
   void debugSetCurrent(int piece, int col, int row, int rotation);
 
  private:

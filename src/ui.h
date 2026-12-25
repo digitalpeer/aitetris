@@ -3,7 +3,8 @@
 #ifndef TETRIS_UI_H
 #define TETRIS_UI_H
 
-namespace tetris {
+namespace tetris
+{
 
 class Game;
 

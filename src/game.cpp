@@ -1,14 +1,16 @@
 // game.cpp — pure game logic implementation (no I/O).
 #include "game.h"
 
-namespace tetris {
+namespace tetris
+{
 
 // GB gravity: frames per row of fall at 59.73 fps, levels 0..20 (SPEC §3).
 const int kGravityFrames[kMaxLevel + 1] = {
     53, 49, 45, 41, 37, 33, 28, 22, 17, 11,
     10, 9, 8, 7, 6, 6, 5, 5, 4, 4, 3};
 
-namespace {
+namespace
+{
 
 // GB scoring table: points for clearing 0..4 lines, times (level+1).
 const int kLinePoints[5] = {0, 40, 100, 300, 1200};
@@ -32,14 +34,19 @@ int gRotCells[kPieceCount][4][4][2];
 bool gRotReady = false;
 
 // Rotate a cell clockwise within an n x n box: (x, y) -> (n-1-y, x).
-void buildRotationTable() {
-  for (int p = 0; p < kPieceCount; p++) {
+void buildRotationTable()
+{
+  for (int p = 0; p < kPieceCount; p++)
+  {
     int n = kBoxSize[p];
-    for (int r = 0; r < 4; r++) {
-      for (int c = 0; c < 4; c++) {
+    for (int r = 0; r < 4; r++)
+    {
+      for (int c = 0; c < 4; c++)
+      {
         int x = kBaseCells[p][c][0];
         int y = kBaseCells[p][c][1];
-        for (int i = 0; i < r; i++) {
+        for (int i = 0; i < r; i++)
+        {
           int nx = n - 1 - y;
           y = x;
           x = nx;
@@ -54,9 +61,11 @@ void buildRotationTable() {
 
 }  // namespace
 
-void pieceCells(int piece, int rotation, int out[4][2]) {
+void pieceCells(int piece, int rotation, int out[4][2])
+{
   if (!gRotReady) buildRotationTable();
-  for (int c = 0; c < 4; c++) {
+  for (int c = 0; c < 4; c++)
+  {
     out[c][0] = gRotCells[piece][rotation][c][0];
     out[c][1] = gRotCells[piece][rotation][c][1];
   }
@@ -74,16 +83,21 @@ Game::Game(int startLevel)
       level_(clampStartLevel(startLevel)),
       frameCounter_(0),
       gameOver_(false),
-      rng_(std::random_device{}()) {
+      rng_(std::random_device{}())
+{
   for (int y = 0; y < kBoardHeight; y++)
     for (int x = 0; x < kBoardWidth; x++) board_[y][x] = 0;
   if (!gRotReady) buildRotationTable();
   spawnPiece();
 }
 
-void Game::setSeed(unsigned seed) { rng_.seed(seed); }
+void Game::setSeed(unsigned seed)
+{
+  rng_.seed(seed);
+}
 
-void Game::debugSetCurrent(int piece, int col, int row, int rotation) {
+void Game::debugSetCurrent(int piece, int col, int row, int rotation)
+{
   currentPiece_ = piece;
   currentCol_ = col;
   currentRow_ = row;
@@ -93,7 +107,8 @@ void Game::debugSetCurrent(int piece, int col, int row, int rotation) {
 bool Game::fits(int piece, int col, int row, int rotation) const {
   int cells[4][2];
   pieceCells(piece, rotation, cells);
-  for (int c = 0; c < 4; c++) {
+  for (int c = 0; c < 4; c++)
+  {
     int bx = col + cells[c][0];
     int by = row + cells[c][1];
     if (bx < 0 || bx >= kBoardWidth || by < 0 || by >= kBoardHeight)
@@ -103,7 +118,8 @@ bool Game::fits(int piece, int col, int row, int rotation) const {
   return true;
 }
 
-bool Game::tryMove(int dCol, int dRow) {
+bool Game::tryMove(int dCol, int dRow)
+{
   if (gameOver_) return false;
   if (!fits(currentPiece_, currentCol_ + dCol, currentRow_ + dRow,
              currentRotation_))
@@ -113,7 +129,8 @@ bool Game::tryMove(int dCol, int dRow) {
   return true;
 }
 
-bool Game::tryRotate(int direction) {
+bool Game::tryRotate(int direction)
+{
   if (gameOver_) return false;
   int rot = (currentRotation_ + direction + 4) % 4;
   if (!fits(currentPiece_, currentCol_, currentRow_, rot)) return false;
@@ -121,14 +138,28 @@ bool Game::tryRotate(int direction) {
   return true;
 }
 
-bool Game::moveLeft() { return tryMove(-1, 0); }
-bool Game::moveRight() { return tryMove(1, 0); }
-bool Game::rotateCW() { return tryRotate(1); }
-bool Game::rotateCCW() { return tryRotate(-1); }
+bool Game::moveLeft()
+{
+  return tryMove(-1, 0);
+}
+bool Game::moveRight()
+{
+  return tryMove(1, 0);
+}
+bool Game::rotateCW()
+{
+  return tryRotate(1);
+}
+bool Game::rotateCCW()
+{
+  return tryRotate(-1);
+}
 
-bool Game::softDrop() {
+bool Game::softDrop()
+{
   if (gameOver_) return false;
-  if (tryMove(0, 1)) {
+  if (tryMove(0, 1))
+  {
     addScore(1);  // GB rule: 1 point per soft-dropped row.
     return true;
   }
@@ -136,7 +167,8 @@ bool Game::softDrop() {
   return false;
 }
 
-void Game::tick() {
+void Game::tick()
+{
   if (gameOver_) return;
   frameCounter_++;
   if (frameCounter_ < kGravityFrames[level_]) return;
@@ -144,22 +176,26 @@ void Game::tick() {
   if (!tryMove(0, 1)) lockPiece();
 }
 
-void Game::addScore(int points) {
+void Game::addScore(int points)
+{
   score_ += points;
   if (score_ > kScoreCap) score_ = kScoreCap;
 }
 
-void Game::updateLevel() {
+void Game::updateLevel()
+{
   level_ = startLevel_ + lines_ / 10;
   if (level_ > kMaxLevel) level_ = kMaxLevel;
 }
 
-int Game::randomPiece() {
+int Game::randomPiece()
+{
   std::uniform_int_distribution<int> dist(0, kPieceCount - 1);
   return dist(rng_);
 }
 
-void Game::spawnPiece() {
+void Game::spawnPiece()
+{
   currentPiece_ = nextPiece_;
   currentCol_ = (kBoardWidth - kBoxSize[currentPiece_]) / 2;
   currentRow_ = 0;
@@ -169,7 +205,8 @@ void Game::spawnPiece() {
     gameOver_ = true;
 }
 
-void Game::lockPiece() {
+void Game::lockPiece()
+{
   int cells[4][2];
   pieceCells(currentPiece_, currentRotation_, cells);
   for (int c = 0; c < 4; c++)
@@ -178,10 +215,12 @@ void Game::lockPiece() {
 
   // Clear full rows, shifting everything above down.
   int cleared = 0;
-  for (int y = kBoardHeight - 1; y >= 0; y--) {
+  for (int y = kBoardHeight - 1; y >= 0; y--)
+  {
     bool full = true;
     for (int x = 0; x < kBoardWidth; x++)
-      if (board_[y][x] == 0) {
+      if (board_[y][x] == 0)
+      {
         full = false;
         break;
       }
@@ -193,7 +232,8 @@ void Game::lockPiece() {
     y++;  // Re-check this row: it now holds the row from above.
   }
 
-  if (cleared > 0) {
+  if (cleared > 0)
+  {
     addScore(kLinePoints[cleared] * (level_ + 1));
     lines_ += cleared;
     updateLevel();
