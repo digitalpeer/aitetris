@@ -174,3 +174,28 @@ level 0 essentially forever. Cost: the exhaustive 2-ply search is ~15x
 slower per piece than the pre-fix enumeration (outer x inner product),
 so the search actor stalls ~0.1s per spawn at level 0; optimization is
 a backlog item.
+
+## Learning curve: why 100K rows? (MEASURED 2026-12-26)
+
+100K was a round target chosen when the golden set was first generated,
+not an optimised value. Learning curve on fixed-data golden (splithalf,
+stride-sampled from a 400K-row set, train N -> heldout/insample):
+
+| train N | heldout | insample |
+|---|---|---|
+| 5,000 | 16.67% | 65.42% |
+| 10,000 | 22.58% | 69.15% |
+| 25,000 | 37.38% | 74.08% |
+| 50,000 | 44.39% | 75.88% |
+| 100,000 | 49.08% | 77.88% |
+| 200,000 | 56.50% | 80.42% |
+
+Less is worse and more is better: heldout agreement climbs monotonically
+through 200K with no plateau in sight. The 100K golden set under-serves
+the tree; dataset size is a live optimisation axis (training time grows
+roughly linearly, C4.5 at 200K rows takes minutes). scripts/learning-curve.sh
+reproduces the curve.
+
+Schema re-verification on fixed data (50K train each): s0 43.28%,
+s10 38.64%, s11 38.48% — the engineered-feature schemas remain
+rejected on fixed data too.
