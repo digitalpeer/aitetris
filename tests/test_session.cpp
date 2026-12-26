@@ -24,6 +24,7 @@ std::string freshRoot(const std::string& tag)
   {
     // Tolerate a stale dir; assertions below still catch breakage.
   }
+
   return path;
 }
 
@@ -88,6 +89,7 @@ TEST_CASE("legacy over-wide hcol labels clamp on load")
     row.hcol = 14;  // written verbatim by rowToCsv
     tetris::appendTrainingRow("legacy", row);
   }
+
   auto rows = tetris::loadTrainingRows("legacy");
   REQUIRE(rows.size() == 1);
   REQUIRE(rows[0].hcol == tetris::kBoardWidth - 1);
@@ -125,6 +127,7 @@ TEST_CASE("active session, list, delete")
       REQUIRE_FALSE(info.active);
     }
   }
+
   REQUIRE(sawActive);
 
   // Delete refuses the active set without --force.
@@ -153,9 +156,11 @@ TEST_CASE("recorder appends one row per locked piece")
     while (game.softDrop())
     {
     }
+
     while (game.flashing())
       game.tick();
   }
+
   REQUIRE(rec.rowsWritten() == want);
 
   auto rows = tetris::loadTrainingRows("rec-test");
@@ -174,6 +179,7 @@ TEST_CASE("recorder appends one row per locked piece")
     REQUIRE(row.lines <= 4);
   }
 }
+
 TEST_CASE("truncateLastTrainingRow removes the newest row")
 {
   setenv("AITETRIS_SESSIONS", freshRoot("truncate").c_str(), 1);
@@ -189,6 +195,7 @@ TEST_CASE("truncateLastTrainingRow removes the newest row")
     row.hcol = i;
     tetris::appendTrainingRow("trunc", row);
   }
+
   REQUIRE(tetris::loadTrainingRows("trunc").size() == 3);
 
   REQUIRE(tetris::truncateLastTrainingRow("trunc"));

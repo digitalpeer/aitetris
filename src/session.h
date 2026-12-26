@@ -86,6 +86,7 @@ class SessionRecorder
   {
     return rowsWritten_;
   }
+
   const std::string& name() const
   {
     return name_;

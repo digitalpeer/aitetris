@@ -61,6 +61,7 @@ int main(int argc, char** argv)
     std::fprintf(stderr, "gen_dagger: %s\n", toolsErr.c_str());
     return 2;
   }
+
   tetris::Predictor predictor(tools, tetris::sessionDir(sessionName),
                               "model");
   if (!predictor.alive())
@@ -113,6 +114,7 @@ int main(int argc, char** argv)
         goalOrient = a;
         goalHcol = b;
       }
+
       int presses = 0;
       while (presses < 4 &&
              tetris::orientClass(game.currentPiece(), game.currentRotation()) !=
@@ -122,6 +124,7 @@ int main(int argc, char** argv)
           break;
         presses++;
       }
+
       moveToHcol(game, goalHcol);
       const int linesBefore = game.lines();
       dropOne(game, spawnCount);
@@ -130,10 +133,12 @@ int main(int argc, char** argv)
       tetris::appendTrainingRow(sessionName, row);
       rowsWritten++;
     }
+
     gamesPlayed++;
     std::printf("game %d: %ld rows total, %d lines, score %d\n", g + 1,
                 rowsWritten, game.lines(), game.score());
   }
+
   std::printf("gen_dagger: %ld rows in %d games -> session '%s'\n",
               rowsWritten, gamesPlayed, sessionName.c_str());
   return 0;

@@ -63,9 +63,11 @@ int main(int argc, char** argv)
           bestC = c;
       r.hcol = bestC;
     }
+
     r.lines = 0;
     rows.push_back(r);
   }
+
   std::shuffle(rows.begin(), rows.end(), rng);
   const size_t half = rows.size() / 2;
   std::vector<tetris::FeatureRow> A(rows.begin(), rows.begin() + half);
@@ -80,12 +82,14 @@ int main(int argc, char** argv)
     std::fprintf(stderr, "%s\n", toolsErr.c_str());
     return 2;
   }
+
   const tetris::TrainResult tr = tetris::trainC45(tools, A, dir, "model");
   if (!tr.ok)
   {
     std::fprintf(stderr, "training failed: %s\n", tr.err.c_str());
     return 2;
   }
+
   tetris::Predictor predictor(tools, dir, "model");
   long ok = 0;
   for (const auto& r : B)

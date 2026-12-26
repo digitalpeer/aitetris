@@ -24,6 +24,7 @@ void dropToBottom(tetris::Game& game)
   while (game.softDrop())
   {
   }
+
   // The GB flash pause defers the clear; settle it so assertions on
   // lines()/score()/board state see the post-clear state.
   settleFlash(game);
@@ -199,6 +200,7 @@ TEST_CASE("score cap")
     game.debugSetCurrent(tetris::PieceI, 3, 0, 1);
     dropToBottom(game);
   }
+
   REQUIRE(game.score() == tetris::kScoreCap);
 }
 
@@ -276,6 +278,7 @@ TEST_CASE("train-mode undo restores board and counters")
         game.tick();
         continue;
       }
+
       game.softDrop();
     }
   };
@@ -294,6 +297,7 @@ TEST_CASE("train-mode undo restores board and counters")
       row.push_back(game.cellAt(y, x));
     board.push_back(row);
   }
+
   const int scoreBefore = game.score();
   const int linesBefore = game.lines();
 
@@ -335,8 +339,10 @@ TEST_CASE("train-mode undo restores board and counters")
       plain.tick();
       continue;
     }
+
     plain.softDrop();
   }
+
   REQUIRE(pSpawns == 1);
   REQUIRE_FALSE(plain.canUndo());
   REQUIRE_FALSE(plain.popUndo());

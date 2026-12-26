@@ -77,12 +77,14 @@ class Game
   {
     return gameOver_;
   }
+
   // GB line-clear flash: completed rows blink before they clear.
   // True while a flash pause is active (no active piece, input ignored).
   bool flashing() const
   {
     return flashPending_;
   }
+
   bool rowFlashing(int row) const
   {
     for (int i = 0; i < flashCount_; i++)
@@ -90,42 +92,52 @@ class Game
         return true;
     return false;
   }
+
   int cellAt(int row, int col) const
   {
     return board_[row][col];
   }
+
   int score() const
   {
     return score_;
   }
+
   int lines() const
   {
     return lines_;
   }
+
   int level() const
   {
     return level_;
   }
+
   int currentPiece() const
   {
     return currentPiece_;
   }
+
   int nextPiece() const
   {
     return nextPiece_;
   }
+
   int currentCol() const
   {
     return currentCol_;
   }
+
   int currentRow() const
   {
     return currentRow_;
   }
+
   int currentRotation() const
   {
     return currentRotation_;
   }
+
   int startLevel() const
   {
     return startLevel_;
@@ -144,6 +156,7 @@ class Game
   {
     board_[row][col] = value;
   }
+
   void debugSetCurrent(int piece, int col, int row, int rotation);
 
   // Train-mode undo (user request 2026-12-25): while enabled, every
@@ -195,6 +208,7 @@ class Game
     int nextPiece;
     int score, lines, level;
   };
+
   std::vector<UndoState> undoStack_;
   bool undoEnabled_ = false;
 };

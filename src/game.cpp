@@ -51,11 +51,13 @@ void buildRotationTable()
           y = x;
           x = nx;
         }
+
         gRotCells[p][r][c][0] = x;
         gRotCells[p][r][c][1] = y;
       }
     }
   }
+
   gRotReady = true;
 }
 
@@ -122,6 +124,7 @@ bool Game::fits(int piece, int col, int row, int rotation) const {
       return false;
     if (board_[by][bx] != 0) return false;
   }
+
   return true;
 }
 
@@ -149,14 +152,17 @@ bool Game::moveLeft()
 {
   return tryMove(-1, 0);
 }
+
 bool Game::moveRight()
 {
   return tryMove(1, 0);
 }
+
 bool Game::rotateCW()
 {
   return tryRotate(1);
 }
+
 bool Game::rotateCCW()
 {
   return tryRotate(-1);
@@ -170,6 +176,7 @@ bool Game::softDrop()
     addScore(1);  // GB rule: 1 point per soft-dropped row.
     return true;
   }
+
   lockPiece();
   return false;
 }
@@ -185,8 +192,10 @@ void Game::tick()
       flashPending_ = false;
       clearFullRows();
     }
+
     return;
   }
+
   frameCounter_++;
   if (frameCounter_ < kGravityFrames[level_]) return;
   frameCounter_ = 0;
@@ -250,8 +259,10 @@ void Game::lockPiece()
         full = false;
         break;
       }
+
     if (full && flashCount_ < 4) flashRows_[flashCount_++] = y;
   }
+
   if (onLock) onLock(currentPiece_, currentCol_, currentRotation_, flashCount_);
   if (flashCount_ > 0)
   {
@@ -259,6 +270,7 @@ void Game::lockPiece()
     flashTimer_ = kFlashFrames;
     return;
   }
+
   spawnPiece();
 }
 
@@ -275,6 +287,7 @@ void Game::clearFullRows()
         full = false;
         break;
       }
+
     if (!full) continue;
     cleared++;
     for (int yy = y; yy > 0; yy--)
@@ -289,6 +302,7 @@ void Game::clearFullRows()
     lines_ += cleared;
     updateLevel();
   }
+
   spawnPiece();
 }
 

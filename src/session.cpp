@@ -64,6 +64,7 @@ bool removeTree(const std::string& path)
       ok = false;
     }
   }
+
   closedir(d);
   if (rmdir(path.c_str()) != 0 && errno != ENOENT) ok = false;
   return ok;
@@ -87,6 +88,7 @@ bool isValidSessionName(const std::string& name)
               (c >= '0' && c <= '9') || c == '_' || c == '-';
     if (!ok) return false;
   }
+
   return true;
 }
 
@@ -184,6 +186,7 @@ std::vector<FeatureRow> loadTrainingRows(const std::string& name)
     FeatureRow row;
     if (csvToRow(line, row)) rows.push_back(row);
   }
+
   return rows;
 }
 
@@ -214,6 +217,7 @@ std::vector<SessionInfo> listSessions()
         if (stat(p->c_str(), &st) == 0)
           mt = std::max(mt, st.st_mtime);
       }
+
       if (mt > 0)
       {
         char buf[32];
@@ -224,6 +228,7 @@ std::vector<SessionInfo> listSessions()
           info.lastModified = buf;
       }
     }
+
     std::ifstream in(trainingCsvPath(name));
     std::string line;
     while (std::getline(in, line))
@@ -232,8 +237,10 @@ std::vector<SessionInfo> listSessions()
       FeatureRow row;
       if (csvToRow(line, row)) info.rows++;
     }
+
     out.push_back(info);
   }
+
   closedir(d);
   return out;
 }
@@ -250,22 +257,26 @@ bool deleteSession(const std::string& name, bool force, std::string& err)
     err = "invalid session name";
     return false;
   }
+
   if (name == activeSessionName() && !force)
   {
     err = "session is active (use --force to delete anyway)";
     return false;
   }
+
   std::string path = sessionDir(name);
   if (!isDir(path))
   {
     err = "no such session";
     return false;
   }
+
   if (!removeTree(path))
   {
     err = "removal failed";
     return false;
   }
+
   return true;
 }
 
@@ -280,6 +291,7 @@ void SessionRecorder::attach(Game& game)
   game.onLock = [this](int piece, int col, int rotation, int rows) {
     this->onLock(piece, col, rotation, rows);
   };
+
   // Seed the pending row for the piece that spawned before the hooks
   // existed (the Game constructor's first spawn).
   onSpawn(game);

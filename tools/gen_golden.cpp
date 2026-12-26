@@ -59,6 +59,7 @@ Placement chooseBest(const tetris::Game& game, int linesAtStart,
       }
     }
   }
+
   return best;
 }
 
@@ -148,5 +149,6 @@ int main(int argc, char** argv)
                  totalRows, targetRows);
     return 1;
   }
+
   return 0;
 }

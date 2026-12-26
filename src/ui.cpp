@@ -137,6 +137,7 @@ void drawPieceCell(int y, int x, int piece)
     mvaddstr(y, x, kPieceGlyphs[piece % kPieceCount]);
     return;
   }
+
   attron(COLOR_PAIR(piecePair(piece)));
   mvaddch(y, x, ACS_CKBOARD);
   mvaddch(y, x + 1, ACS_CKBOARD);
@@ -160,11 +161,13 @@ void drawBorder(int y, int x, int w, int h)
     mvaddch(y, x + i, ACS_HLINE);
     mvaddch(y + h - 1, x + i, ACS_HLINE);
   }
+
   for (int i = 1; i < h - 1; i++)
   {
     mvaddch(y + i, x, ACS_VLINE);
     mvaddch(y + i, x + w - 1, ACS_VLINE);
   }
+
   attroff(textAttr(A_DIM));
 }
 
@@ -181,6 +184,7 @@ void drawBox(int y, int x, int w, int h, const char* label,
     mvaddstr(y, x + (w - len) / 2, label);
     attroff(textAttr(A_BOLD));
   }
+
   attron(textAttr());
   mvaddstr(y + 1, x + 1, value);
   attroff(textAttr());
@@ -209,6 +213,7 @@ void drawOverlay(int bx, int by, int interiorW, const char* line1,
     mvaddstr(by + kBoardHeight / 2,
              bx + (interiorW - len2) / 2, line2);
   }
+
   attroff(textAttr(A_BOLD));
 }
 
@@ -320,6 +325,7 @@ bool handleKey(Game& game, int ch, bool& paused, bool& quitConfirm,
     quitConfirm = false;
     return quit;
   }
+
   // While paused, only the pause toggle is accepted (SPEC §3).
   if (paused && ch != 'p' && ch != 'q')
     return quit;
@@ -355,6 +361,7 @@ bool handleKey(Game& game, int ch, bool& paused, bool& quitConfirm,
     default:
       break;  // Includes KEY_RESIZE: the loop redraws every frame.
   }
+
   return quit;
 }
 
@@ -434,8 +441,10 @@ void playSession(Game& game, SessionRecorder* rec = nullptr)
         quit = handleKey(game, ch, paused, quitConfirm, quit);
         if (quit) break;
       }
+
       ch = getch();
     }
+
     if (quit) break;
 
     if (game.isGameOver())
@@ -455,12 +464,14 @@ void playSession(Game& game, SessionRecorder* rec = nullptr)
         quit = true;
         break;
       }
+
       game = Game(game.startLevel());  // Restart keeps the chosen level.
       if (rec != nullptr)
       {
         rec->attach(game);  // move-assignment cleared the observer hooks
         game.setUndoEnabled(true);  // ... and the undo stack is fresh
       }
+
       paused = false;
       quitConfirm = false;
       savedThisGame = false;
@@ -704,6 +715,7 @@ void runShell()
           screen = MenuScreen::kMain;
           selected = 0;
         }
+
         break;
       default:
         break;  // KEY_RESIZE and anything else: redraw.
@@ -795,6 +807,7 @@ static bool modelFresh(const std::string& sessionName)
     if (stat((dir + "/" + ent->d_name).c_str(), &st) == 0)
       modelMtime = std::max(modelMtime, st.st_mtime);
   }
+
   closedir(d);
   return modelMtime >= csvSt.st_mtime;
 }
@@ -852,6 +865,7 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
     std::fflush(stdout);
     std::getchar();  // keep the dump readable before ncurses takes over
   }
+
   initTerminal();
   if (doTrain)
   {
@@ -877,6 +891,7 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
                        "trainer running in background");
       std::this_thread::sleep_for(std::chrono::milliseconds(80));
     }
+
     worker.join();
     const double totalMs =
         std::chrono::duration<double, std::milli>(
@@ -894,9 +909,11 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
       modelNote = "training failed (" + train.err +
                   ") - using majority-class fallback";
     }
+
     drawLoadProgress(rows.size(), totalMs, estMs, true, modelNote);
     std::this_thread::sleep_for(std::chrono::milliseconds(700));
   }
+
   const std::string fallbackClass = majorityClass(rows);
   runlog("autoplay session=%s rows=%zu model=%s", sessionName.c_str(),
          rows.size(), modelNote.c_str());
@@ -949,13 +966,16 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
         outB = c[1] - '0';
         return true;
       }
+
       return false;
     };
+
     if (!decode(cls, a, b) && !decode(fallbackClass, a, b))
     {
       a = -1;
       b = -1;
     }
+
     const int nOrient = numOrientClasses(g.currentPiece());
     if (a < 0 || a >= nOrient)
       a = orientClass(g.currentPiece(), 0);
@@ -1016,8 +1036,10 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
         quit = true;
         break;
       }
+
       ch = getch();
     }
+
     if (quit)
       break;
 
@@ -1042,6 +1064,7 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
         saveScoreHistory(game, "autoplay");
         savedThisGame = true;
       }
+
       overPause = 60;  // ~1 s pause, then the machine restarts
     }
     else
@@ -1081,6 +1104,7 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
             break;
         }
       }
+
       if ((frame % kActionEvery) == 0 && !game.flashing())
       {
         const int piece = game.currentPiece();
@@ -1117,6 +1141,7 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
           }
         }
       }
+
       game.tick();
       draw(game, false, false);
     }

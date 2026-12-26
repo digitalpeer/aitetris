@@ -58,6 +58,7 @@ int main(int argc, char** argv)
     std::fprintf(stderr, "probe_play: %s\n", toolsErr.c_str());
     return 2;
   }
+
   tetris::Predictor predictor(tools, tetris::sessionDir(sessionName),
                               "model");
   if (!predictor.alive())
@@ -127,16 +128,19 @@ int main(int argc, char** argv)
         orientAgree++;
         pp[1]++;
       }
+
       if (aHcol == tHcol)
       {
         hcolAgree++;
         pp[2]++;
       }
+
       if (aOrient == tOrient && aHcol == tHcol)
       {
         bothAgree++;
         pp[3]++;
       }
+
       {
         char buf[8];
         std::snprintf(buf, sizeof buf, "%d%d", tOrient, tHcol);
@@ -157,6 +161,7 @@ int main(int argc, char** argv)
           break;
         presses++;
       }
+
       moveToHcol(game, goalHcol);
       const int before = spawnCount;
       dropOne(game, spawnCount);
@@ -170,10 +175,12 @@ int main(int argc, char** argv)
             game.tick();
             continue;
           }
+
           game.softDrop();
         }
       }
     }
+
     totalPieces += spawnCount;
     totalLines += game.lines();
     if (spawnCount > maxPieces)
@@ -198,6 +205,7 @@ int main(int argc, char** argv)
                 100.0 * v[1] / v[0], 100.0 * v[2] / v[0],
                 100.0 * v[3] / v[0]);
   }
+
   std::printf("teacher classes: %zu distinct\n", teacherHist.size());
   std::printf("tree classes: %zu distinct\n", treeHist.size());
   // Top teacher classes vs tree predictions for the same pieces? Just dump
@@ -218,6 +226,7 @@ int main(int argc, char** argv)
         break;
     }
   };
+
   dump("teacher", teacherHist);
   dump("tree", treeHist);
   return 0;

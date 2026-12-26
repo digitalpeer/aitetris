@@ -47,6 +47,7 @@ std::string freshDir(const std::string& path)
   {
     // Tolerate; assertions below catch breakage.
   }
+
   return path;
 }
 
@@ -113,6 +114,7 @@ TEST_CASE("trainC45 R8 trainer uses every row (no cap)")
       REQUIRE(line.find("[ordered]") == std::string::npos);
       if (line.find(": continuous") != std::string::npos) continuous++;
     }
+
     REQUIRE(continuous >= 1);
   }
 
@@ -123,6 +125,7 @@ TEST_CASE("trainC45 R8 trainer uses every row (no cap)")
     REQUIRE(in.good());
     REQUIRE(in.get() == '\n');
   }
+
   tetris::Predictor pred(tools, dir, "model");
   REQUIRE(pred.alive());
   std::string cls = pred.classify(makeRow(0, 0, 0));
@@ -206,6 +209,7 @@ TEST_CASE("h columns are declared continuous and the model still trains")
       REQUIRE(line.find("[ordered]") == std::string::npos);
       if (line.find(": continuous") != std::string::npos) continuous++;
     }
+
     REQUIRE(continuous >= 1);
   }
 

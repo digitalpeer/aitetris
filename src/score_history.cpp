@@ -31,6 +31,7 @@ static std::string escape_json(const std::string& s)
       out.push_back('\\');
     out.push_back(c);
   }
+
   return out;
 }
 
@@ -206,11 +207,13 @@ void ScoreHistory::save(const std::string& path) const
     {
       file << "      \"dataset\": \"" << escape_json(e.dataset) << "\"\n";
     }
+
     file << "    }";
     if (i + 1 < entries_.size())
       file << ",";
     file << "\n";
   }
+
   file << "  ]\n}\n";
   file.close();
 }

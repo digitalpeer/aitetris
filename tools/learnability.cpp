@@ -53,6 +53,7 @@ void collectGames(const std::string& sessionName, int games,
       std::fprintf(stderr, "collect: %s\n", toolsErr.c_str());
       return;
     }
+
     predictor.reset(new tetris::Predictor(
         tools, tetris::sessionDir(sessionName), "model"));
     if (!predictor->alive())
@@ -69,6 +70,7 @@ void collectGames(const std::string& sessionName, int games,
     std::fprintf(stderr, "collect: cannot open %s\n", outPath.c_str());
     return;
   }
+
   long rows = 0;
   for (int g = 0; g < games; g++)
   {
@@ -103,6 +105,7 @@ void collectGames(const std::string& sessionName, int games,
             goalHcol = b;
         }
       }
+
       // Apply the actor's choice.
       int presses = 0;
       while (presses < 4 &&
@@ -113,6 +116,7 @@ void collectGames(const std::string& sessionName, int games,
           break;
         presses++;
       }
+
       moveToHcol(game, goalHcol);
       const int before = spawnCount;
       dropOne(game, spawnCount);
@@ -126,13 +130,16 @@ void collectGames(const std::string& sessionName, int games,
             game.tick();
             continue;
           }
+
           game.softDrop();
         }
       }
+
       std::fprintf(out, "%s\n", tetris::rowToCsv(row).c_str());
       rows++;
     }
   }
+
   std::fclose(out);
   std::fprintf(stderr, "collect: wrote %ld rows to %s\n", rows,
                outPath.c_str());
@@ -159,8 +166,10 @@ std::vector<tetris::FeatureRow> readCsv(const std::string& path)
         // handled below; simpler: manual parse
         break;
       }
+
       p++;
     }
+
     v.clear();
     const char* s = line;
     while (*s)
@@ -170,6 +179,7 @@ std::vector<tetris::FeatureRow> readCsv(const std::string& path)
         s++;
         continue;
       }
+
       int val = 0;
       bool neg = false;
       if (*s == '-')
@@ -177,15 +187,18 @@ std::vector<tetris::FeatureRow> readCsv(const std::string& path)
         neg = true;
         s++;
       }
+
       while (*s >= '0' && *s <= '9')
       {
         val = val * 10 + (*s - '0');
         s++;
       }
+
       if (neg)
         val = -val;
       v.push_back(val);
     }
+
     if (v.size() < 18)
       continue;
     row.piece = v[0];
@@ -200,6 +213,7 @@ std::vector<tetris::FeatureRow> readCsv(const std::string& path)
     row.lines = v[17];
     rows.push_back(row);
   }
+
   std::fclose(f);
   return rows;
 }
@@ -223,6 +237,7 @@ int main(int argc, char** argv)
     collectGames(session, games, out, seed, true);
     return 0;
   }
+
   if (mode == "collect-tree")
   {
     const std::string session = argc > 2 ? argv[2] : "golden";
@@ -235,6 +250,7 @@ int main(int argc, char** argv)
     collectGames(session, games, out, seed, false);
     return 0;
   }
+
   if (mode == "splithalf")
   {
     const std::string in = argc > 2 ? argv[2] : "/tmp/teacher_traj.csv";
@@ -244,6 +260,7 @@ int main(int argc, char** argv)
       std::fprintf(stderr, "splithalf: only %zu rows\n", rows.size());
       return 2;
     }
+
     std::mt19937 rng(12345);
     std::shuffle(rows.begin(), rows.end(), rng);
     const size_t half = rows.size() / 2;
@@ -260,6 +277,7 @@ int main(int argc, char** argv)
       std::fprintf(stderr, "splithalf: %s\n", toolsErr.c_str());
       return 2;
     }
+
     const tetris::TrainResult tr =
         tetris::trainC45(tools, A, dir, "model");
     if (!tr.ok)
@@ -267,6 +285,7 @@ int main(int argc, char** argv)
       std::fprintf(stderr, "splithalf: training failed: %s\n", tr.err.c_str());
       return 2;
     }
+
     std::fprintf(stderr,
                  "splithalf: trained on %zu rows (log %s)\n", A.size(),
                  tr.logPath.c_str());
@@ -285,6 +304,7 @@ int main(int argc, char** argv)
                 100.0 * static_cast<double>(okA) / A.size());
     return 0;
   }
+
   std::fprintf(stderr,
                "usage: learnability collect-teacher|collect-tree|splithalf\n");
   return 2;

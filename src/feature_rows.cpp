@@ -28,6 +28,7 @@ CellSet normalizedCells(int piece, int rotation)
     minX = std::min(minX, cells[c][0]);
     minY = std::min(minY, cells[c][1]);
   }
+
   CellSet out;
   for (int c = 0; c < 4; c++)
     out[c] = {cells[c][0] - minX, cells[c][1] - minY};
@@ -59,14 +60,17 @@ void buildOrientTable()
           break;
         }
       }
+
       if (!found)
       {
         cls = static_cast<int>(seen.size());
         seen.push_back(cells);
       }
+
       gOrientClass[p][r] = cls;
     }
   }
+
   gOrientReady = true;
 }
 
@@ -130,8 +134,10 @@ void extractSpawnFeatures(const Game& game, FeatureRow& row)
         holes++;  // empty cell with a filled cell above it
       }
     }
+
     heights[x] = top == kBoardHeight ? 0 : kBoardHeight - top;
   }
+
   for (int x = 0; x < 10; x++) row.heights[x] = heights[x];
   row.holes = holes;
 
@@ -185,6 +191,7 @@ bool parseInt(const std::string& text, int& out)
     out = static_cast<int>(value);
     return true;
   }
+
   catch (const std::exception&)
   {
     return false;
@@ -209,6 +216,7 @@ bool csvToRow(const std::string& line, FeatureRow& row)
       field += c;
     }
   }
+
   fields.push_back(field);
   // Strip a trailing CR (CRLF input) and require the fixed width.
   if (!fields.empty() && !fields.back().empty() &&

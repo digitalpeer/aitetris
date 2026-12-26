@@ -87,12 +87,14 @@ int featureValue(const std::string& attr, const FeatureRow& row)
       if (row.heights[i] > m) m = row.heights[i];
     return m;
   }
+
   if (attr == "sumH20" || attr == "meanH10")
   {
     int s = 0;
     for (int i = 0; i < 10; i++) s += row.heights[i];
     return attr == "sumH20" ? s / 20 : s / 10;
   }
+
   if (attr == "wells" || attr == "wellDepth2")
   {
     int wells = 0, wellDepth = 0;
@@ -108,8 +110,10 @@ int featureValue(const std::string& attr, const FeatureRow& row)
         if (d > wellDepth) wellDepth = d;
       }
     }
+
     return attr == "wells" ? wells : wellDepth / 2;
   }
+
   if (attr == "danger12")
   {
     int n = 0;
@@ -117,6 +121,7 @@ int featureValue(const std::string& attr, const FeatureRow& row)
       if (row.heights[i] >= 12) n++;
     return n;
   }
+
   // Schema v2 (2026-12-26, option B): position-aware engineered features.
   // The raw h0..h9 block forces an axis-aligned tree to rediscover WHERE
   // the low/high/well columns are via pairwise splits; handing it argmin /
@@ -130,6 +135,7 @@ int featureValue(const std::string& attr, const FeatureRow& row)
       if (row.heights[i] < m) m = row.heights[i];
     return m;
   }
+
   if (attr == "gap")
   {
     int lo = row.heights[0], hi = row.heights[0];
@@ -138,8 +144,10 @@ int featureValue(const std::string& attr, const FeatureRow& row)
       if (row.heights[i] < lo) lo = row.heights[i];
       if (row.heights[i] > hi) hi = row.heights[i];
     }
+
     return hi - lo;
   }
+
   if (attr == "argmin" || attr == "argmax")
   {
     const bool wantMin = (attr[4] == 'i');
@@ -151,8 +159,10 @@ int featureValue(const std::string& attr, const FeatureRow& row)
       if (better)
         best = i;
     }
+
     return best;
   }
+
   return -1;
 }
 
@@ -233,6 +243,7 @@ int runCaptured(const std::string& exe, char* const argv[],
     close(pfd[1]);
     return -1;
   }
+
   if (pid == 0)
   {
     close(pfd[0]);
@@ -245,10 +256,12 @@ int runCaptured(const std::string& exe, char* const argv[],
       dup2(devnull, STDIN_FILENO);
       close(devnull);
     }
+
     if (chdir(workdir.c_str()) != 0) _exit(127);
     execv(exe.c_str(), argv);
     _exit(127);
   }
+
   close(pfd[1]);
   char buf[8192];
   ssize_t n;
@@ -285,6 +298,7 @@ std::string findInPath(const std::string& name)
     if (entry.empty()) continue;
     if (execBit(entry + "/" + name)) return entry + "/" + name;
   }
+
   return "";
 }
 
@@ -305,10 +319,12 @@ std::string classOh(const FeatureRow& r)
 {
   return ohClass(r);
 }
+
 std::string classOrient(const FeatureRow& r)
 {
   return std::to_string(r.orient);
 }
+
 std::string classHcol(const FeatureRow& r)
 {
   return std::to_string(r.hcol);
@@ -327,6 +343,7 @@ bool findC45Tools(C45Tools& tools, std::string& err)
     // CMake); find it next to the source tree when running build/aitetris.
     dirs.push_back(ed + "/../contrib/c4.5r8/R8/Src");
   }
+
   const char* home = getenv("HOME");
   if (home != nullptr && home[0] != '\0')
     dirs.push_back(std::string(home) + "/.aitetris/c45/bin");
@@ -336,6 +353,7 @@ bool findC45Tools(C45Tools& tools, std::string& err)
     if (tools.c45trainer.empty() && execBit(d + "/c4.5"))
       tools.c45trainer = d + "/c4.5";
   }
+
   if (tools.c45trainer.empty()) tools.c45trainer = findInPath("c4.5");
 
   if (tools.c45trainer.empty())
@@ -345,6 +363,7 @@ bool findC45Tools(C45Tools& tools, std::string& err)
           "$PATH); build contrib/c4.5r8/R8/Src/c4.5.";
     return false;
   }
+
   return true;
 }
 
@@ -359,6 +378,7 @@ TrainResult trainOneModel(const C45Tools& tools, const std::vector<FeatureRow>& 
     res.err = "no training rows";
     return res;
   }
+
   res.trainer = "c4.5r8";
   runlog("trainer: %s", res.trainer.c_str());
   if (tools.c45trainer.empty())
@@ -406,6 +426,7 @@ TrainResult trainOneModel(const C45Tools& tools, const std::vector<FeatureRow>& 
       colValues.push_back(vals);
     }
   }
+
   if (cols.empty())
   {
     res.err = "no varying feature columns";
@@ -431,6 +452,7 @@ TrainResult trainOneModel(const C45Tools& tools, const std::vector<FeatureRow>& 
       if (i) names << ',';
       names << classes[i];
     }
+
     names << "\n";
     for (size_t c = 0; c < cols.size(); c++)
     {
@@ -451,10 +473,13 @@ TrainResult trainOneModel(const C45Tools& tools, const std::vector<FeatureRow>& 
           names << vals[v];
         }
       }
+
       names << "\n";
     }
+
     writeFile(namesPath, names.str());
   }
+
   {
     std::ostringstream data;
     for (size_t i : idx)
@@ -465,8 +490,10 @@ TrainResult trainOneModel(const C45Tools& tools, const std::vector<FeatureRow>& 
         if (c) data << ',';
         data << featureValue(cols[c], row);
       }
+
       data << ',' << classOf(row) << '\n';
     }
+
     writeFile(dataPath, data.str());
   }
 
@@ -482,6 +509,7 @@ TrainResult trainOneModel(const C45Tools& tools, const std::vector<FeatureRow>& 
     while (ss >> o)
       extraOpts.push_back(o);
   }
+
   std::vector<std::string> argvStore;
   argvStore.push_back("c4.5");
   argvStore.push_back("-f");
@@ -510,6 +538,7 @@ TrainResult trainOneModel(const C45Tools& tools, const std::vector<FeatureRow>& 
   {
     res.err = res.trainer + " exit " + std::to_string(status) + " (see " + logPath + ")";
   }
+
   return res;
 }
 
@@ -541,6 +570,7 @@ void dumpRules(const std::string& rulesPath, std::ostream& out)
     out << "(no rules yet: " << rulesPath << ")\n";
     return;
   }
+
   out << in.rdbuf();
 }
 
@@ -558,6 +588,7 @@ std::string majorityClass(const std::vector<FeatureRow>& rows)
       best = kv.first;
     }
   }
+
   return best;
 }
 
@@ -588,6 +619,7 @@ std::string Predictor::valueFor(const std::string& attr, const FeatureRow& row) 
       }
     }
   }
+
   return std::to_string(v);
 }
 
@@ -614,6 +646,7 @@ Predictor::Predictor(const C45Tools&, const std::string& dir, const std::string&
         first = false;  // class values line
         continue;
       }
+
       size_t colon = t.find(':');
       if (colon == std::string::npos) continue;
       std::string name = trimSpace(t.substr(0, colon));
@@ -640,11 +673,13 @@ Predictor::Predictor(const C45Tools&, const std::string& dir, const std::string&
           tok = trimSpace(tok);
           if (!tok.empty()) vals.push_back(std::atoi(tok.c_str()));
         }
+
         std::sort(vals.begin(), vals.end());
         if (!vals.empty()) domains_[name] = vals;
       }
     }
   }
+
   if (attrs_.empty()) return;
 
   if (!c45_.load(dir, stemO))
@@ -675,8 +710,10 @@ std::string Predictor::classify(const FeatureRow& row)
       markDead("unmodeled attribute");  // tree asks for something we don't model
       return "";
     }
+
     vals.push_back(std::move(v));
   }
+
   if (split_)
   {
     const std::string o = c45_.classify(vals);
@@ -685,6 +722,7 @@ std::string Predictor::classify(const FeatureRow& row)
       return "";
     return o + h;
   }
+
   return c45_.classify(vals);
 }
 

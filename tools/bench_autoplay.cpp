@@ -100,6 +100,7 @@ int main(int argc, char** argv)
       return 2;
     }
   }
+
   if (games < 1)
     games = 1;
   level = tetris::clampStartLevel(level);
@@ -136,6 +137,7 @@ int main(int argc, char** argv)
                    sessionName.c_str());
       return 2;
     }
+
     tetris::Game game(level, seedBase);
     size_t ri = 0;
     int pieces = 0;
@@ -156,6 +158,7 @@ int main(int argc, char** argv)
         while (game.flashing()) game.tick();
         presses++;
       }
+
       int guard = 0;
       while (guard++ < 20 &&
              tetris::leftEdgeColumn(game.currentPiece(), game.currentCol(),
@@ -168,6 +171,7 @@ int main(int argc, char** argv)
           game.moveLeft();
         while (game.flashing()) game.tick();
       }
+
       dropOne(game, spawnCount);
       pieces++;
       if (trace && pieces <= 4)
@@ -191,6 +195,7 @@ int main(int argc, char** argv)
         }
       }
     }
+
     std::printf("oracle: rows=%zu pieces=%d lines=%d lines/piece=%.4f "
                 "gameover=%d\n",
                 rows.size(), pieces, game.lines(),
@@ -198,6 +203,7 @@ int main(int argc, char** argv)
                 static_cast<int>(game.isGameOver()));
     return 0;
   }
+
   tetris::runlog("loaded %zu rows", rows.size());
 
   // Train (or reuse) the model exactly like the UI does, then classify.
@@ -249,6 +255,7 @@ int main(int argc, char** argv)
       std::fprintf(stderr, "bench_autoplay: no model to evaluate\n");
       return 1;
     }
+
     // Label agreement: classify every training row, compare to the OH
     // label. Tells us whether the model learned the labeler at all,
     // independent of how it plays.
@@ -267,6 +274,7 @@ int main(int argc, char** argv)
         perClass[lab].first++;
       }
     }
+
     std::printf("label accuracy: %ld/%zu = %.2f%%\n", correct, rows.size(),
                 100.0 * static_cast<double>(correct) /
                     static_cast<double>(rows.size()));
@@ -296,6 +304,7 @@ int main(int argc, char** argv)
           const std::string nm = line.substr(0, line.find(':'));
           if (!nm.empty()) attrs.push_back(nm);
         }
+
         long ok = 0, tot = 0;
         while (std::getline(dataf, line))
         {
@@ -310,9 +319,11 @@ int main(int argc, char** argv)
               f.push_back(line.substr(start));
               break;
             }
+
             f.push_back(line.substr(start, c - start));
             start = c + 1;
           }
+
           if (f.size() != attrs.size() + 1) continue;
           tetris::FeatureRow row{};
           for (size_t i = 0; i < attrs.size(); i++)
@@ -326,21 +337,25 @@ int main(int argc, char** argv)
                      attrs[i][1] >= '0' && attrs[i][1] <= '9')
               row.heights[attrs[i][1] - '0'] = v;
           }
+
           const std::string label = f.back();
           if (label.size() == 2)
           {
             row.orient = label[0] - '0';
             row.hcol = label[1] - '0';
           }
+
           tot++;
           if (predictor->classify(row) == label) ok++;
         }
+
         std::printf("in-sample (model.data): %ld/%ld = %.2f%%\n", ok, tot,
                     tot ? 100.0 * static_cast<double>(ok) /
                             static_cast<double>(tot)
                         : 0.0);
       }
     }
+
     return 0;
   }
 
@@ -396,6 +411,7 @@ int main(int argc, char** argv)
         goalOrient = orient;
         goalHcol = hcol;
       }
+
       if (trace)
         std::printf("  spawn piece=%d next=%d cls=%s goalOrient=%d "
                     "goalHcol=%d\n",
@@ -405,6 +421,7 @@ int main(int argc, char** argv)
                      gm.currentPiece(), gm.nextPiece(), cls.c_str(),
                      goalOrient, goalHcol);
     };
+
     game.onLock = [&spawnCount](int piece, int col, int rotation, int rowsCleared) {
       tetris::runlog("lock piece=%d col=%d rotation=%d cleared=%d", piece, col,
                      rotation, rowsCleared);
@@ -424,6 +441,7 @@ int main(int argc, char** argv)
           break;
         presses++;
       }
+
       moveToHcol(game, goalHcol);
       const int before = spawnCount;
       dropOne(game, spawnCount);
@@ -439,11 +457,14 @@ int main(int argc, char** argv)
             game.tick();
             continue;
           }
+
           game.softDrop();
         }
       }
+
       r.pieces = spawnCount;
     }
+
     r.lines = game.lines();
     r.score = game.score();
     results.push_back(r);
@@ -470,6 +491,7 @@ int main(int argc, char** argv)
     minPieces = std::min(minPieces, r.pieces);
     maxPieces = std::max(maxPieces, r.pieces);
   }
+
   const double weightedLpp =
       totalPieces > 0 ? static_cast<double>(totalLines) / totalPieces : 0.0;
   std::printf(

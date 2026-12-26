@@ -83,6 +83,7 @@ std::vector<std::string> splitValueList(const std::string& s)
       break;
     start = comma + 1;
   }
+
   return out;
 }
 
@@ -138,6 +139,7 @@ bool C45Model::loadNames(const std::string& path)
       first = false;
       continue;
     }
+
     const size_t colon = t.find(':');
     if (colon == std::string::npos)
       return false;  // malformed attribute line
@@ -165,6 +167,7 @@ bool C45Model::loadNames(const std::string& path)
       valueLists_.push_back(vals);
     }
   }
+
   in.close();
 
   numAttrs_ = static_cast<int>(attrNames_.size());
@@ -209,6 +212,7 @@ bool C45Model::parseNode(const std::vector<unsigned char>& buf, size_t& pos,
     out.classDist[c] = readF32(&buf[pos]);
     pos += 4;
   }
+
   if (out.nodeType == 0)
     return true;  // leaf
   if (out.nodeType < 0 || out.nodeType > 3)
@@ -247,6 +251,7 @@ bool C45Model::parseNode(const std::vector<unsigned char>& buf, size_t& pos,
       pos += bytes;
     }
   }
+
   out.branches.resize(static_cast<size_t>(out.forks));
   for (short v = 0; v < out.forks; v++)
     if (!parseNode(buf, pos, out.branches[v]))
@@ -270,6 +275,7 @@ void C45Model::walk(const Node& n, const std::vector<CaseVal>& vals,
       {
         classSum[n.leaf] += weight;
       }
+
       return;
 
     case 1:  // BrDiscr: branch = DVal (1-based .names position)
@@ -290,6 +296,7 @@ void C45Model::walk(const Node& n, const std::vector<CaseVal>& vals,
           walk(n.branches[b], vals, w, classSum);
         }
       }
+
       return;
     }
 
@@ -308,6 +315,7 @@ void C45Model::walk(const Node& n, const std::vector<CaseVal>& vals,
             n.items > 0.f ? weight * n.branches[b].items / n.items : 0.f;
         walk(n.branches[b], vals, w, classSum);
       }
+
       return;
   }
 }
@@ -331,6 +339,7 @@ std::string C45Model::classify(const std::vector<std::string>& values) const
           dv = static_cast<short>(k) + 1;
           break;
         }
+
       vals[i].d = dv;
     }
     else

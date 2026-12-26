@@ -65,6 +65,7 @@ void appendNode(std::vector<unsigned char>& buf, const NodeSpec& n,
       appendF32(buf, 0.f);  // Lower
       appendF32(buf, 0.f);  // Upper
     }
+
     for (const auto& k : n.kids)
       appendNode(buf, k, numClasses);
   }
@@ -77,16 +78,19 @@ std::string writeModel(const std::string& dir, const std::string& names,
   if (system(cmd.c_str()) != 0)
   {
   }
+
   {
     std::ofstream nf(dir + "/model.names");
     nf << names;
   }
+
   {
     std::ofstream tf(dir + "/model.tree", std::ios::binary);
     tf.put(static_cast<char>('\n'));  // SaveTree's leading newline
     tf.write(reinterpret_cast<const char*>(treeBuf.data()),
              static_cast<std::streamsize>(treeBuf.size()));
   }
+
   return dir;
 }
 

@@ -30,6 +30,7 @@ struct TieBreaker
   explicit TieBreaker(unsigned seed) : rng(seed)
   {
   }
+
   // Returns true when `score` should replace the current best.
   bool better(double score, double bestScore, int& tieCount)
   {
@@ -38,12 +39,14 @@ struct TieBreaker
       tieCount = 1;
       return true;
     }
+
     if (score == bestScore)
     {
       tieCount++;
       std::uniform_int_distribution<int> pick(0, tieCount - 1);
       return pick(rng) == 0;
     }
+
     return false;
   }
 };
@@ -81,10 +84,12 @@ inline std::vector<std::pair<int, tetris::Game>> rotationStates(
         seen = true;
         break;
       }
+
     if (seen)
       break;  // rotation cycle closed
     states.emplace_back(presses, r);
   }
+
   return states;
 }
 
@@ -95,6 +100,7 @@ inline std::vector<int> reachableCols(tetris::Game state)
   while (state.moveLeft())
   {
   }
+
   cols.push_back(state.currentCol());
   while (state.moveRight())
     cols.push_back(state.currentCol());
@@ -171,6 +177,7 @@ inline double evalWeight(int i)
       }
     }
   }
+
   return w[i];
 }
 
@@ -186,6 +193,7 @@ inline double scoreBoard(const tetris::Game& g, int linesAtStart)
     if (f.heights[c] > maxH)
       maxH = f.heights[c];
   }
+
   const double linesGained =
       static_cast<double>(g.lines() - linesAtStart);
   return evalWeight(0) * linesGained - evalWeight(1) * static_cast<double>(f.holes) -
@@ -208,6 +216,7 @@ inline void dropOne(tetris::Game& g, int& spawnCount)
       g.tick();
       continue;
     }
+
     g.softDrop();
   }
 }
@@ -261,6 +270,7 @@ inline double placementValue(const tetris::Game& game, const Placement& p,
         best2 = s2;
     }
   }
+
   if (best2 == -std::numeric_limits<double>::infinity())
     return -1.0e9;
   return s1 + best2;
@@ -285,6 +295,7 @@ inline Placement chooseBestTeacher(const tetris::Game& game, int linesAtStart,
       }
     }
   }
+
   return best;
 }
 

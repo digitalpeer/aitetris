@@ -35,6 +35,7 @@ static void mkdirP(const std::string& path)
       acc += path.substr(i, slash - i);
       ::mkdir(acc.c_str(), 0755);  // EEXIST ignored on purpose
     }
+
     if (slash < path.size())
       acc += "/";
     i = slash + 1;
