@@ -307,6 +307,10 @@ TEST_CASE("train-mode undo restores board and counters")
   // fell, so they legitimately remain (score is not a training
   // feature). Lines and the board roll back exactly.
   REQUIRE(game.score() >= scoreBefore);
+  // The undone piece respawns at the top of the board (a whole turn is
+  // rewound); it must not sit at its resting row, where gravity would
+  // re-lock it on the next tick (user report 2026-12-26).
+  REQUIRE(game.currentRow() == 0);
   REQUIRE(game.lines() == linesBefore);
   REQUIRE_FALSE(game.isGameOver());
 

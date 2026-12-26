@@ -338,9 +338,15 @@ bool Game::popUndo()
     for (int x = 0; x < kBoardWidth; x++)
       board_[y][x] = st.board[y][x];
   currentPiece_ = st.piece;
-  currentCol_ = st.col;
-  currentRow_ = st.row;
-  currentRotation_ = st.rotation;
+  // Respawn the undone piece at the top (its spawn spot), NOT at the
+  // resting row it occupied when it locked: restoring it in place made
+  // the next gravity tick re-lock it instantly, so to the player the
+  // dropped piece never seemed to leave the board (user report
+  // 2026-12-26: "undo doesn't actually remove the dropped piece").
+  // Undo now rewinds a whole turn: board restored, piece back at top.
+  currentCol_ = (kBoardWidth - kBoxSize[currentPiece_]) / 2;
+  currentRow_ = 0;
+  currentRotation_ = 0;
   nextPiece_ = st.nextPiece;
   score_ = st.score;
   lines_ = st.lines;
@@ -351,6 +357,8 @@ bool Game::popUndo()
   flashPending_ = false;
   flashCount_ = 0;
   flashTimer_ = 0;
+  if (!fits(currentPiece_, currentCol_, currentRow_, currentRotation_))
+    gameOver_ = true;  // stack reaches the spawn row: undo ends the run
   return true;
 }
 

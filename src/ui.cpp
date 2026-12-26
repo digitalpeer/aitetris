@@ -20,9 +20,11 @@
 #include "session.h"
 
 #include <cstring>
+#include <dirent.h>
 #include <iostream>
 #include <memory>
 #include <string>
+#include <sys/stat.h>
 #include <vector>
 
 namespace tetris
@@ -745,23 +747,57 @@ void drawLoadProgress(size_t cases, double elapsedMs, double estMs, bool done,
 // autonomously — one model-guided action per piece (rotate to the goal
 // orientation class, slide to the goal alignment column, then drop).
 // AITETRIS_SKIP_TRAIN=1 reuses the existing model files instead of
-// retraining (protects a good tree from being overwritten). Degrades
-// gracefully: no rows/tools -> drop-at-spawn; dead predictor
-// -> majority class. q/Esc quits; game over restarts automatically.
+// retraining (protects a good tree from being overwritten).
+// Retraining is skipped automatically when training.csv is older than
+// the current model files (nothing new to learn); AITETRIS_FORCE_TRAIN=1
+// forces a rebuild. Degrades gracefully: no rows/tools -> drop-at-spawn;
+// dead predictor -> majority class. q/Esc quits; game over restarts
+// automatically.
+// True when training.csv is older than the newest model file in the
+// session dir: the current model already reflects every recorded row,
+// so autoplay can reuse it instead of retraining (user question
+// 2026-12-26: "why is training running when entering autoplay?").
+static bool modelFresh(const std::string& sessionName)
+{
+  const std::string csv = trainingCsvPath(sessionName);
+  struct stat csvSt {};
+  if (stat(csv.c_str(), &csvSt) != 0)
+    return false;  // no rows yet: nothing to be fresh about
+  const std::string dir = sessionDir(sessionName);
+  time_t modelMtime = 0;
+  DIR* d = opendir(dir.c_str());
+  if (d == nullptr)
+    return false;
+  struct dirent* ent;
+  while ((ent = readdir(d)) != nullptr)
+  {
+    if (std::strncmp(ent->d_name, "model", 5) != 0)
+      continue;
+    struct stat st {};
+    if (stat((dir + "/" + ent->d_name).c_str(), &st) == 0)
+      modelMtime = std::max(modelMtime, st.st_mtime);
+  }
+  closedir(d);
+  return modelMtime >= csvSt.st_mtime;
+}
+
 void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose)
 {
   // ---- Batch training pipeline (SPEC §6): rows -> trainer -> .tree ----
   const std::vector<FeatureRow> rows = loadTrainingRows(sessionName);
   const bool skipTrain = std::getenv("AITETRIS_SKIP_TRAIN") != nullptr;
+  const bool forceTrain = std::getenv("AITETRIS_FORCE_TRAIN") != nullptr;
   C50Tools tools;
   std::string toolsErr;
   const bool haveTools = findC50Tools(tools, toolsErr);
   std::unique_ptr<Predictor> predictor;
   std::string modelNote;
   bool doTrain = false;
-  if (skipTrain)
+  if (skipTrain || (!forceTrain && modelFresh(sessionName)))
   {
-    modelNote = "skip-train: using existing model files";
+    modelNote = skipTrain ? "skip-train: using existing model files"
+                          : "model up-to-date with training.csv "
+                            "(AITETRIS_FORCE_TRAIN=1 to retrain)";
     predictor.reset(new Predictor(tools, sessionDir(sessionName), "model"));
     if (!predictor->alive())
       modelNote += " (no usable model - majority-class fallback)";
