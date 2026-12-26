@@ -25,3 +25,4 @@ __pycache__/
 # not committed (C5.0 EULA: no redistribution of extracted binaries).
 contrib/C50Demo_linux/
 contrib/c4.5r8/
+build-cmake/
