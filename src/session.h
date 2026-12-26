@@ -56,6 +56,9 @@ struct SessionInfo
   std::string name;
   std::size_t rows = 0;
   bool active = false;
+  // Local-time "YYYY-MM-DD HH:MM" of the newest of training.csv /
+  // model.tree (empty when neither exists yet).
+  std::string lastModified;
 };
 
 std::vector<SessionInfo> listSessions();

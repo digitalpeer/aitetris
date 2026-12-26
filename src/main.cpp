@@ -199,8 +199,8 @@ int main(int argc, char** argv)
         return 0;
       }
       for (const auto& info : infos)
-        std::printf("%s%-16s %zu rows\n", info.active ? "*" : " ",
-                    info.name.c_str(), info.rows);
+        std::printf("%s%-16s %8zu rows  %s\n", info.active ? "*" : " ",
+                    info.name.c_str(), info.rows, info.lastModified.c_str());
       return 0;
     }
     if (sub == "delete" && argc >= 4)

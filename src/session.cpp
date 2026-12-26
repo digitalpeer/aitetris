@@ -5,7 +5,9 @@
 #include "game.h"
 #include "runlog.h"
 
+#include <algorithm>
 #include <cerrno>
+#include <ctime>
 #include <dirent.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -200,6 +202,28 @@ std::vector<SessionInfo> listSessions()
     SessionInfo info;
     info.name = name;
     info.active = (name == active);
+    // Last-activity stamp: newest mtime of training.csv / model.tree.
+    {
+      time_t mt = 0;
+      const std::string csv = trainingCsvPath(name);
+      const std::string tree = join(sessionDir(name), "model.tree");
+      const std::string* paths[2] = {&csv, &tree};
+      for (const std::string* p : paths)
+      {
+        struct stat st;
+        if (stat(p->c_str(), &st) == 0)
+          mt = std::max(mt, st.st_mtime);
+      }
+      if (mt > 0)
+      {
+        char buf[32];
+        const time_t t = mt;
+        struct tm tmv;
+        localtime_r(&t, &tmv);
+        if (std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M", &tmv) != 0)
+          info.lastModified = buf;
+      }
+    }
     std::ifstream in(trainingCsvPath(name));
     std::string line;
     while (std::getline(in, line))
