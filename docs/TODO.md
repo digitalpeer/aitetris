@@ -41,9 +41,14 @@ Living list. Items reference the 2026-12-25 autoplay-quality plan.
          classifier is unverified; `consult` could classify instead.
       4. *Accept the cap, raise data quality* — the search-based labeler
          (done) makes every one of the 400 cases count more.
-- [ ] **Schema v2 features** (hole-column positions, well detection,
-      row-completion potential) — gated on bench numbers: only add if the
-      1-ply tree plateaus after better data. See `tools/bench_autoplay.cpp`.
+- [x] **Schema v2 engineered features** (MEASURED 2026-12-26, rejected):
+      added minH/gap/argmin/argmax as derived columns plus schemas s10
+      (raw 14 + engineered) and s11 (coarse + engineered) in src/c50.cpp.
+      splithalf on the 100k golden teacher CSV: s0 heldout 40.42% vs s10
+      36.87% / s11 36.77% (insample fell too) — engineered position
+      columns dilute the axis-aligned splits instead of helping. Default
+      stays s0; s10/s11 remain selectable via AITETRIS_SCHEMA for the
+      record.
 - [x] **Investigate mine2 vs golden gap** (MOOT 2026-12-26: mine2 deleted in
       the sessions cleanup; the C4.5 plateau conclusion superseded it anyway).
 - [x] **UI: replace zebra stripes with per-piece rock textures** (user

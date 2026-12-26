@@ -54,8 +54,9 @@ constexpr int kFeatureColCount = 14;
 bool isContinuousCol(const std::string& name)
 {
   return name == "holes" || name == "bump" || name == "maxH" ||
-         name == "sumH20" || name == "meanH10" || name == "wells" ||
-         name == "wellDepth2" || name == "danger12";
+         name == "minH" || name == "gap" || name == "sumH20" ||
+         name == "meanH10" || name == "wells" || name == "wellDepth2" ||
+         name == "danger12";
 }
 
 // Columns declared "[ordered]" in .names: the h0..h9 column heights are
@@ -116,6 +117,42 @@ int featureValue(const std::string& attr, const FeatureRow& row)
       if (row.heights[i] >= 12) n++;
     return n;
   }
+  // Schema v2 (2026-12-26, option B): position-aware engineered features.
+  // The raw h0..h9 block forces an axis-aligned tree to rediscover WHERE
+  // the low/high/well columns are via pairwise splits; handing it argmin /
+  // argmax / minH / gap exposes those quantities directly, which is the
+  // only way an axis-aligned learner can cheaply express "place in the
+  // lowest column" style policies.
+  if (attr == "minH")
+  {
+    int m = row.heights[0];
+    for (int i = 1; i < 10; i++)
+      if (row.heights[i] < m) m = row.heights[i];
+    return m;
+  }
+  if (attr == "gap")
+  {
+    int lo = row.heights[0], hi = row.heights[0];
+    for (int i = 1; i < 10; i++)
+    {
+      if (row.heights[i] < lo) lo = row.heights[i];
+      if (row.heights[i] > hi) hi = row.heights[i];
+    }
+    return hi - lo;
+  }
+  if (attr == "argmin" || attr == "argmax")
+  {
+    const bool wantMin = (attr[4] == 'i');
+    int best = 0;
+    for (int i = 1; i < 10; i++)
+    {
+      const bool better = wantMin ? (row.heights[i] < row.heights[best])
+                                  : (row.heights[i] > row.heights[best]);
+      if (better)
+        best = i;
+    }
+    return best;
+  }
   return -1;
 }
 
@@ -138,6 +175,20 @@ std::vector<std::string> schemaCols(const std::string& name)
   if (name == "s9")
     return {"piece", "next", "holes", "bump", "maxH", "sumH20", "danger12",
             "wellDepth2"};
+  // Schema v2 (option B, 2026-12-26): raw board block PLUS position-aware
+  // engineered features. s10 keeps everything; s11 drops the raw h0..h9
+  // block (coarse + engineered only) to test whether the engineered
+  // columns alone carry the position signal.
+  if (name == "s10")
+    return {"piece",     "next",    "h0",       "h1",       "h2",
+            "h3",         "h4",      "h5",       "h6",       "h7",
+            "h8",         "h9",      "holes",    "bump",     "maxH",
+            "minH",       "gap",     "argmin",   "argmax",   "sumH20",
+            "wells",      "wellDepth2", "danger12"};
+  if (name == "s11")
+    return {"piece",   "next",   "holes",  "bump",  "maxH",
+            "minH",    "gap",    "argmin", "argmax", "sumH20",
+            "wells",   "wellDepth2", "danger12"};
   std::vector<std::string> cols(kFeatureColNames,
                                 kFeatureColNames + kFeatureColCount);
   return cols;

@@ -142,15 +142,6 @@ void drawPieceCell(int y, int x, int piece)
   attroff(COLOR_PAIR(piecePair(piece)));
 }
 
-void drawCell(int y, int x, const char* glyph)
-{
-  if (g_color)
-    attron(COLOR_PAIR(1));
-  mvaddstr(y, x, glyph);
-  if (g_color)
-    attroff(COLOR_PAIR(1));
-}
-
 // Right panel: four equal 4-row boxes, one blank gutter row between
 // them (rows 0-3, 5-8, 10-13, 15-18), left-aligned at the panel X.
 const int kBoxH = 4;

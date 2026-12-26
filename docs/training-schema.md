@@ -91,3 +91,27 @@ CSV columns (superset — record more than the model consumes):
    piece; the user agrees it should have. `next_piece` is a schema
    feature (enables I-piece column reservation and better-informed
    labels).
+
+## Schema v2 engineered features (MEASURED 2026-12-26, rejected)
+
+Option B experiment (user directive: keep C4.5 as the brains and try to
+improve it with engineered features): added position-aware derived
+columns — `minH`, `gap`, `argmin`, `argmax` — alongside the existing
+derived set (`maxH`, `sumH20`, `wells`, `wellDepth2`, `danger12`), and
+two new selector schemas in src/c50.cpp: `s10` (raw 14 + engineered)
+and `s11` (coarse + engineered, no h0..h9 block).
+
+splithalf on the 100k golden teacher CSV, same split seed:
+
+| schema | heldout agreement | insample |
+|---|---|---|
+| s0 (raw 14) | 40.42% | 75.51% |
+| s10 | 36.87% | 65.17% |
+| s11 | 36.77% | 60.01% |
+
+The engineered columns make the tree fit LESS everywhere, including
+train: with more attributes the C4.5 split gain spreads thinner and the
+axis-aligned inductive bias — the real ceiling for imitation of the
+2-ply teacher — is untouched. This matches the earlier plateau finding
+(31–40% across every schema tried). Decision: default schema stays s0;
+s10/s11 remain selectable via `AITETRIS_SCHEMA` for the record.
