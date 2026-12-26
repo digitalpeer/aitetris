@@ -58,18 +58,18 @@ const int kPlayTotalH = kBoardHeight + 2;                   // 20 rows
 // each glyph pair repeats for every cell of its piece. Indexed by
 // PieceType (game.h enum order: I, O, T, S, Z, J, L).
 // Per-piece cell textures. Each game cell is two terminal columns wide,
-// so a "rock" is a two-char pair; the pair is uniform per piece type
-// (no intra-piece stripes) and distinct across types:
-//   I solid bar, O bordered-with-centre (the GB rock look), T dense,
-//   S light, Z diag-up, J diag-down, L heavy-bottom.
+// so a "rock" is a two-char pair. User feedback 2026-12-26: the dithered
+// per-type glyphs (░▒▓▚▞▙) read as noise and made the board hard to parse;
+// all pieces now use the clean solid block pair. The array is kept so a
+// per-type distinction can be reintroduced later if ever wanted.
 const char* const kPieceGlyphs[kPieceCount] = {
-    "\u2588\u2588",  // I: solid
-    "\u25a3\u25a3",  // O: bordered + centre dot (GB rock)
-    "\u2593\u2593",  // T: dense shade
-    "\u2591\u2591",  // S: light shade
-    "\u259a\u259a",  // Z: diagonal up
-    "\u259e\u259e",  // J: diagonal down
-    "\u2599\u2599",  // L: heavy bottom
+    "\u2588\u2588",  // I
+    "\u2588\u2588",  // O
+    "\u2588\u2588",  // T
+    "\u2588\u2588",  // S
+    "\u2588\u2588",  // Z
+    "\u2588\u2588",  // J
+    "\u2588\u2588",  // L
 };
 
 // Monochrome LCD palette: user asked for green first (round 3) then
