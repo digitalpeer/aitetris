@@ -252,6 +252,11 @@ inline double placementValue(const tetris::Game& game, const Placement& p,
   if (g_teacherPly <= 1)
     return s1;
 
+  // Feedback §3: the 2nd-ply term counts lines relative to the board
+  // AFTER the first placement, so every line clear is counted exactly
+  // once overall (both terms previously shared linesAtStart, which
+  // double-counted the first placement's clears).
+  const int linesAfterFirst = sim.lines();
   double best2 = -std::numeric_limits<double>::infinity();
   for (const auto& nst : rotationStates(sim))
   {
@@ -265,7 +270,7 @@ inline double placementValue(const tetris::Game& game, const Placement& p,
       dropOne(sim2, nSpawns);
       if (sim2.isGameOver())
         continue;
-      const double s2 = scoreBoard(sim2, linesAtStart);
+      const double s2 = scoreBoard(sim2, linesAfterFirst);
       if (s2 > best2)
         best2 = s2;
     }
