@@ -3,6 +3,7 @@
 
 #include "feature_rows.h"
 #include "game.h"
+#include "runlog.h"
 
 #include <cerrno>
 #include <dirent.h>
@@ -162,7 +163,11 @@ bool truncateLastTrainingRow(const std::string& name)
     return false;
   for (const auto& l : lines)
     out << l << "\n";
-  return static_cast<bool>(out);
+  const bool ok = static_cast<bool>(out);
+  if (ok)
+    runlog("truncate: dropped last training row of '%s' (%zu rows left)",
+           name.c_str(), lines.size());
+  return ok;
 }
 
 std::vector<FeatureRow> loadTrainingRows(const std::string& name)

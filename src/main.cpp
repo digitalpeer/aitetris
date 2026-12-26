@@ -2,6 +2,7 @@
 #include "c50.h"
 #include "feature_rows.h"
 #include "game.h"
+#include "runlog.h"
 #include "session.h"
 #include "ui.h"
 
@@ -79,7 +80,7 @@ void usage()
       << "usage: aitetris [menu]\n"
       << "       aitetris play [start-level 0-" << tetris::kMaxStartLevel << "]\n"
       << "       aitetris train [--session NAME] [start-level]\n"
-      << "       aitetris autoplay [--session NAME] [-v] [start-level]\n"
+      << "       aitetris autoplay [--session NAME] [-v] [--seed N] [start-level]\n"
       << "       aitetris session new|use|list|delete|retrain ...\n";
 }
 
@@ -87,6 +88,17 @@ void usage()
 
 int main(int argc, char** argv)
 {
+  tetris::runlogInit("aitetris");
+  {
+    std::string args;
+    for (int i = 1; i < argc; i++)
+    {
+      args += argv[i];
+      if (i + 1 < argc)
+        args += " ";
+    }
+    tetris::runlog("argv: %s", args.c_str());
+  }
   if (argc >= 2 && std::strcmp(argv[1], "play") == 0)
   {
     int startLevel = 0;
@@ -115,11 +127,19 @@ int main(int argc, char** argv)
     std::string session = resolveSession(argc, argv, 2);
     bool verbose = false;
     int startLevel = 0;
+    unsigned seed = 0;
+    bool haveSeed = false;
     for (int i = 2; i < argc; i++)
     {
       if (std::strcmp(argv[i], "--session") == 0)
       {
         i++;
+        continue;
+      }
+      if (std::strcmp(argv[i], "--seed") == 0 && i + 1 < argc)
+      {
+        seed = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 10));
+        haveSeed = true;
         continue;
       }
       if (std::strcmp(argv[i], "-v") == 0)
@@ -129,7 +149,11 @@ int main(int argc, char** argv)
       }
       startLevel = parseStartLevel(argv[i]);
     }
-    tetris::Game game(startLevel);
+    tetris::runlog("autoplay session=%s level=%d seed=%u verbose=%d",
+                   session.c_str(), startLevel, haveSeed ? seed : 0u,
+                   verbose ? 1 : 0);
+    tetris::Game game = haveSeed ? tetris::Game(startLevel, seed)
+                                 : tetris::Game(startLevel);
     tetris::runAutoplayLoop(game, session, verbose);
     return 0;
   }

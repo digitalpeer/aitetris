@@ -10,6 +10,7 @@
 #include "c50.h"
 #include "feature_rows.h"
 #include "game.h"
+#include "runlog.h"
 #include "score_history.h"
 #include "session.h"
 
@@ -389,6 +390,7 @@ void playSession(Game& game, SessionRecorder* rec = nullptr)
         // the matching training row so the dataset never keeps it.
         game.popUndo();
         truncateLastTrainingRow(rec->name());
+        runlog("undo: board restored, last training row truncated");
       }
       else
       {
@@ -401,6 +403,8 @@ void playSession(Game& game, SessionRecorder* rec = nullptr)
 
     if (game.isGameOver())
     {
+      runlog("game over score=%d lines=%d level=%d",
+             game.score(), game.lines(), game.level());
       drawGameOver(game);
       // Save score history on game-over (user rule 2026-12-25: game
       // over OR quit both record a score).
@@ -676,6 +680,7 @@ void runShell()
 // feature+label row to sessions/<name>/training.csv (SPEC §6).
 void runTrainLoop(Game& game, const std::string& sessionName)
 {
+  runlog("train session=%s", sessionName.c_str());
   initTerminal();
   g_modeLabel = "TRAINING: " + sessionName;
   SessionRecorder rec(sessionName);
@@ -725,6 +730,8 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose)
     }
   }
   const std::string fallbackClass = majorityClass(rows);
+  runlog("autoplay session=%s rows=%zu model=%s", sessionName.c_str(),
+         rows.size(), modelNote.c_str());
 
   if (verbose)
   {
@@ -787,6 +794,10 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose)
     goalOrient = a;
     goalHcol = b;
     newPiece = true;
+    runlog("spawn piece=%d next=%d cls=%s predictor=%d goalOrient=%d "
+           "goalHcol=%d",
+           g.currentPiece(), g.nextPiece(), cls.c_str(),
+           predictor ? (int)predictor->alive() : -1, goalOrient, goalHcol);
     if (trace)
       std::fprintf(stderr,
                    "spawn piece=%d next=%d cls=%s predictor=%d "
@@ -799,17 +810,20 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose)
   auto attachHooks = [&]()
   {
     game.onSpawn = [&](const Game& g) { applyGoal(g); };
-    if (trace)
-      game.onLock = [&](int piece, int col, int rotation, int rows)
-      {
+    // Per-lock line always goes to the run log (file); the stderr trace
+    // stays behind AITETRIS_AUTOPLAY_TRACE for live watching.
+    game.onLock = [&](int piece, int col, int rotation, int rows)
+    {
+      runlog("lock piece=%d col=%d rot=%d orient=%d hcol=%d rows=%d",
+             piece, col, rotation, orientClass(piece, rotation),
+             leftEdgeColumn(piece, col, rotation), rows);
+      if (trace)
         std::fprintf(stderr,
                      "lock piece=%d col=%d rot=%d orient=%d hcol=%d rows=%d\n",
                      piece, col, rotation,
                      orientClass(piece, rotation),
                      leftEdgeColumn(piece, col, rotation), rows);
-      };
-    else
-      game.onLock = nullptr;  // autoplay does not record
+    };
   };
 
   timeout(kFrameMs);
@@ -850,6 +864,8 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose)
     }
     else if (game.isGameOver())
     {
+      runlog("autoplay game over score=%d lines=%d level=%d",
+             game.score(), game.lines(), game.level());
       drawGameOver(game);
       if (!savedThisGame)
       {
