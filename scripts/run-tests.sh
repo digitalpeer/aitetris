@@ -27,7 +27,8 @@ gcc -O2 -Wall -Wextra "${RQ_WARN[@]}" -I src/thirdparty/rulequest \
   -c src/thirdparty/rulequest/rulequest.c -o build/rulequest.o
 COMMON=(-std=c++17 -O2 -Wall -Wextra -I src -I "$CATCH_INC" "${EXTRA_INC[@]}")
 CORE_SRC=(src/game.cpp src/score_history.cpp src/feature_rows.cpp
-          src/session.cpp src/c50.cpp src/c50_inproc.cpp)
+          src/session.cpp src/runlog.cpp src/c50.cpp src/c50_inproc.cpp
+          src/c45_model.cpp)
 
 build_run() {
   local name="$1"
@@ -41,4 +42,5 @@ build_run game tests/test_game.cpp
 build_run score_history tests/test_score_history.cpp
 build_run session tests/test_session.cpp
 build_run c50 tests/test_c50.cpp
+build_run c45_model tests/test_c45_model.cpp
 echo "all tests passed"

@@ -1,8 +1,11 @@
-// test_c50.cpp — C5.0 training wrapper + pty predictor (Catch2).
+// test_c50.cpp — training wrapper + predictor backends (Catch2).
 //
-// Tests that need the real C5.0 binaries SKIP when they are not found
+// Tests that need the trainer binaries SKIP when they are not found
 // (findC50Tools searches $AITETRIS_C50_DIR, <exe>/c50/bin,
-// ~/.aitetris/c50/bin, $PATH).
+// contrib/c4.5r8/R8/Src, ~/.aitetris/c50/bin, $PATH). trainC50
+// prefers the native C4.5 R8 trainer (uncapped); tests that assert
+// C5.0-demo-specific behaviour (400-case cap, [ordered] markers, pty
+// backend) pin AITETRIS_C50_TRAINER=demo via the TrainerEnv guard.
 #include "c50.h"
 #include "feature_rows.h"
 #include "game.h"
@@ -59,6 +62,22 @@ int countLines(const std::string& path)
   return lines;
 }
 
+// Pins AITETRIS_C50_TRAINER for the duration of a test case (unset on
+// destruction). Needed when a test asserts trainer-specific behaviour
+// and the machine happens to have both trainers installed.
+struct TrainerEnv
+{
+  explicit TrainerEnv(const char* value)
+  {
+    if (value != nullptr) setenv("AITETRIS_C50_TRAINER", value, 1);
+    else unsetenv("AITETRIS_C50_TRAINER");
+  }
+  ~TrainerEnv()
+  {
+    unsetenv("AITETRIS_C50_TRAINER");
+  }
+};
+
 }  // namespace
 
 TEST_CASE("majorityClass")
@@ -69,12 +88,18 @@ TEST_CASE("majorityClass")
   REQUIRE(tetris::majorityClass({}).empty());
 }
 
-TEST_CASE("trainC50 caps at 400 cases and writes a tree")
+TEST_CASE("trainC50 demo trainer caps at 400 cases and writes a See5 tree")
 {
   tetris::C50Tools tools;
   std::string err;
   if (!tetris::findC50Tools(tools, err))
     SKIP("C5.0 binaries not found: " + err);
+  if (tools.c50demo.empty())
+    SKIP("c5.0demo trainer not found");
+  // The 400-case cap is a property of the demo trainer only; pin it so
+  // the assertions below stay meaningful even when the R8 trainer (which
+  // has no cap) is installed.
+  TrainerEnv trainer("demo");
 
   std::string dir = freshDir("/tmp/aitetris-test-c50-train");
   std::vector<tetris::FeatureRow> rows;
@@ -131,12 +156,77 @@ TEST_CASE("trainC50 caps at 400 cases and writes a tree")
   REQUIRE(countLines(dir + "/rules.txt") > 0);
 }
 
+TEST_CASE("trainC50 R8 trainer uses every row (no cap)")
+{
+  tetris::C50Tools tools;
+  std::string err;
+  if (!tetris::findC50Tools(tools, err))
+    SKIP("no trainer found: " + err);
+  if (tools.c45trainer.empty())
+    SKIP("c4.5 R8 trainer not found");
+
+  TrainerEnv trainer("r8");
+  std::string dir = freshDir("/tmp/aitetris-test-c50-r8");
+  std::vector<tetris::FeatureRow> rows;
+  for (int i = 0; i < 500; i++)
+  {
+    tetris::FeatureRow row = makeRow(i % 7, i % 4, i % 10);
+    // Vary the per-column heights so ordinal columns exist and get the
+    // "continuous" declaration on the R8 path.
+    for (int c = 0; c < 10; c++) row.heights[c] = (i + c) % 5;
+    rows.push_back(row);
+  }
+
+  auto res = tetris::trainC50(tools, rows, dir, "model");
+  REQUIRE(res.ok);
+  REQUIRE(res.trainer == "c4.5r8");
+  REQUIRE(res.rowsIn == 500);
+  // Uncapped: every row becomes a training case (vs 400 on the demo
+  // path — the whole point of the R8 trainer).
+  REQUIRE(res.casesUsed == 500);
+  REQUIRE(countLines(dir + "/model.data") == 500);
+
+  // .names: R8's getnames.c has no [ordered] marker (it would fold it
+  // into the first value token), so ordinal columns are declared
+  // "continuous" (same range-split behaviour).
+  {
+    std::ifstream in(dir + "/model.names");
+    REQUIRE(in.good());
+    int continuous = 0;
+    std::string line;
+    while (std::getline(in, line))
+    {
+      REQUIRE(line.find("[ordered]") == std::string::npos);
+      if (line.find(": continuous") != std::string::npos) continuous++;
+    }
+    REQUIRE(continuous >= 1);
+  }
+
+  // Tree is the R8 binary format (first byte '\n'); Predictor
+  // auto-detects the format and classifies via the native C45Model.
+  {
+    std::ifstream in(dir + "/model.tree", std::ios::binary);
+    REQUIRE(in.good());
+    REQUIRE(in.get() == '\n');
+  }
+  tetris::Predictor pred(tools, dir, "model");
+  REQUIRE(pred.alive());
+  REQUIRE(pred.usingC45());
+  std::string cls = pred.classify(makeRow(0, 0, 0));
+  REQUIRE(cls.size() == 2);
+}
+
 TEST_CASE("trainC50 sampling is reproducible")
 {
   tetris::C50Tools tools;
   std::string err;
   if (!tetris::findC50Tools(tools, err))
     SKIP("C5.0 binaries not found: " + err);
+  if (tools.c50demo.empty())
+    SKIP("c5.0demo trainer not found");
+  // The stratified sampler only runs on the demo path (500 rows > 400
+  // cap); the R8 path uses every row, so pin demo to exercise it.
+  TrainerEnv trainer("demo");
 
   std::vector<tetris::FeatureRow> rows;
   for (int i = 0; i < 500; i++)
@@ -220,7 +310,10 @@ TEST_CASE("Predictor legacy pty backend still works on request")
     {
       unsetenv("AITETRIS_C50_BACKEND");
     }
-  } guard;
+  } backendGuard;
+  // The pty-driven `predict` backend reads See5 text trees; an R8
+  // binary tree would make it die. Pin the demo trainer.
+  TrainerEnv trainer("demo");
 
   std::string dir = freshDir("/tmp/aitetris-test-c50-pty-backend");
   std::vector<tetris::FeatureRow> rows;
@@ -289,6 +382,11 @@ TEST_CASE("h columns are declared [ordered] and the model still trains")
   std::string err;
   if (!tetris::findC50Tools(tools, err))
     SKIP("C5.0 binaries not found: " + err);
+  if (tools.c50demo.empty())
+    SKIP("c5.0demo trainer not found");
+  // [ordered] is C5.0/See5 syntax; the R8 path declares ordinal columns
+  // "continuous" instead (covered by the R8 trainer test below).
+  TrainerEnv trainer("demo");
 
   std::string dir = freshDir("/tmp/aitetris-test-c50-ordered");
   std::vector<tetris::FeatureRow> rows;

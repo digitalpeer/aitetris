@@ -235,6 +235,32 @@ bool fileExists(const std::string& path)
   return stat(path.c_str(), &st) == 0;
 }
 
+// True when the file exists and its first byte equals b. Used to
+// auto-detect the .tree format: C4.5 R8 binary trees start with '\n'
+// (OutTree), See5 text trees with 'i' ("id=..."). Missing file: false.
+bool firstByteIs(const std::string& path, unsigned char b)
+{
+  std::ifstream in(path, std::ios::binary);
+  if (!in) return false;
+  const int c = in.get();
+  return c == static_cast<int>(b);
+}
+
+// Search $PATH for an executable named `name`; "" when absent.
+std::string findInPath(const std::string& name)
+{
+  const char* path = getenv("PATH");
+  if (path == nullptr) return "";
+  std::istringstream ss(path);
+  std::string entry;
+  while (std::getline(ss, entry, ':'))
+  {
+    if (entry.empty()) continue;
+    if (execBit(entry + "/" + name)) return entry + "/" + name;
+  }
+  return "";
+}
+
 }  // namespace
 
 bool findC50Tools(C50Tools& tools, std::string& err)
@@ -243,45 +269,49 @@ bool findC50Tools(C50Tools& tools, std::string& err)
   const char* env = getenv("AITETRIS_C50_DIR");
   if (env != nullptr && env[0] != '\0') dirs.push_back(env);
   std::string ed = exeDir();
-  if (!ed.empty()) dirs.push_back(ed + "/c50/bin");
+  if (!ed.empty())
+  {
+    dirs.push_back(ed + "/c50/bin");
+    // Repo layout: the R8 trainer is built from contrib source (not by
+    // CMake); find it next to the source tree when running build/aitetris.
+    dirs.push_back(ed + "/../contrib/c4.5r8/R8/Src");
+  }
   const char* home = getenv("HOME");
   if (home != nullptr && home[0] != '\0')
     dirs.push_back(std::string(home) + "/.aitetris/c50/bin");
 
+  // Both trainers are optional here: trainC50 prefers the uncapped
+  // C4.5 R8 trainer and falls back to c5.0demo (400-case cap).
   for (const auto& d : dirs)
   {
-    if (execBit(d + "/c5.0demo"))
-    {
+    if (tools.c50demo.empty() && execBit(d + "/c5.0demo"))
       tools.c50demo = d + "/c5.0demo";
-      // predict is optional: only the legacy pty backend uses it.
-      if (execBit(d + "/predict")) tools.predict = d + "/predict";
-      return true;
-    }
+    if (tools.c45trainer.empty() && execBit(d + "/c4.5"))
+      tools.c45trainer = d + "/c4.5";
   }
+  if (tools.c50demo.empty()) tools.c50demo = findInPath("c5.0demo");
+  if (tools.c45trainer.empty()) tools.c45trainer = findInPath("c4.5");
 
-  // PATH search as a last resort.
-  const char* path = getenv("PATH");
-  if (path != nullptr)
+  // predict is optional: only the legacy pty backend uses it, and only
+  // meaningfully alongside a demo-trained (See5-format) tree.
+  if (!tools.c50demo.empty())
   {
-    std::string entry;
-    std::istringstream ss(path);
-    while (std::getline(ss, entry, ':'))
-    {
-      if (entry.empty()) continue;
-      if (execBit(entry + "/c5.0demo"))
-      {
-        tools.c50demo = entry + "/c5.0demo";
-        if (execBit(entry + "/predict")) tools.predict = entry + "/predict";
-        return true;
-      }
-    }
+    const std::string d =
+        tools.c50demo.substr(0, tools.c50demo.find_last_of('/'));
+    if (execBit(d + "/predict")) tools.predict = d + "/predict";
+    else tools.predict = findInPath("predict");
   }
 
-  err = "C5.0 trainer not found (searched $AITETRIS_C50_DIR, " + ed +
-        "/c50/bin, $HOME/.aitetris/c50/bin, $PATH). Extract "
-        "contrib/C50Demo_linux.tgz with --strip-components=2 into "
-        "$HOME/.aitetris/c50.";
-  return false;
+  if (tools.c50demo.empty() && tools.c45trainer.empty())
+  {
+    err = "no trainer found (c5.0demo / c4.5; searched $AITETRIS_C50_DIR, " +
+          ed + "/c50/bin, contrib/c4.5r8/R8/Src, $HOME/.aitetris/c50/bin, "
+          "$PATH). Extract contrib/C50Demo_linux.tgz with "
+          "--strip-components=2 into $HOME/.aitetris/c50, or build "
+          "contrib/c4.5r8/R8/Src/c4.5.";
+    return false;
+  }
+  return true;
 }
 
 TrainResult trainC50(const C50Tools& tools, const std::vector<FeatureRow>& rows,
@@ -294,19 +324,34 @@ TrainResult trainC50(const C50Tools& tools, const std::vector<FeatureRow>& rows,
     res.err = "no training rows";
     return res;
   }
-  if (tools.c50demo.empty())
+  // Trainer selection: the native C4.5 R8 trainer (no case cap) is
+  // preferred when present. AITETRIS_C50_TRAINER=demo forces the C5.0
+  // demo trainer (400-case cap), =r8 forces the R8 trainer.
+  const char* trainerWant = std::getenv("AITETRIS_C50_TRAINER");
+  const std::string want = trainerWant != nullptr ? trainerWant : "";
+  bool r8Path = (want != "demo");
+  if (want == "r8" && tools.c45trainer.empty())
+  {
+    res.err = "AITETRIS_C50_TRAINER=r8 but no c4.5 R8 trainer found";
+    return res;
+  }
+  if (r8Path && tools.c45trainer.empty()) r8Path = false;
+  if (!r8Path && tools.c50demo.empty())
   {
     res.err = "c5.0demo binary not found";
     return res;
   }
+  res.trainer = r8Path ? "c4.5r8" : "c5.0demo";
+  runlog("trainer: %s", res.trainer.c_str());
 
-  // 1) Sample down to the demo cap, stratified by (piece, orient class) so
-  // every label stratum is represented. Uniform sampling left coverage to
-  // chance (the golden dataset never exercised orient classes 2/3 of
-  // T/J/L). Reproducible: fixed seed, std::map's ordered strata.
+  // 1) Sample down to the demo cap (demo trainer only; the R8 path uses
+  // every row), stratified by (piece, orient class) so every label
+  // stratum is represented. Uniform sampling left coverage to chance (the
+  // golden dataset never exercised orient classes 2/3 of T/J/L).
+  // Reproducible: fixed seed, std::map's ordered strata.
   std::vector<size_t> idx(rows.size());
   for (size_t i = 0; i < idx.size(); i++) idx[i] = i;
-  if (idx.size() > static_cast<size_t>(kC50MaxCases))
+  if (!r8Path && idx.size() > static_cast<size_t>(kC50MaxCases))
   {
     std::map<std::pair<int, int>, std::vector<size_t>> strata;
     for (size_t i : idx)
@@ -423,14 +468,17 @@ TrainResult trainC50(const C50Tools& tools, const std::vector<FeatureRow>& rows,
     for (size_t c = 0; c < cols.size(); c++)
     {
       names << cols[c] << ": ";
-      if (isContinuousCol(cols[c]))
+      // Ordinal columns get C5.0's [ordered] marker (range splits);
+      // C4.5 has no such marker — ReadName would fold "[ordered]" into
+      // the first value token — so the R8 path declares them
+      // "continuous" instead (same range-split behaviour).
+      if (isContinuousCol(cols[c]) || (r8Path && isOrderedCol(cols[c])))
       {
         names << "continuous";
       }
       else
       {
-        // Ordinal columns get [ordered] so C5.0 may use range splits.
-        if (isOrderedCol(cols[c])) names << "[ordered] ";
+        if (!r8Path && isOrderedCol(cols[c])) names << "[ordered] ";
         const auto& vals = colValues[c];
         for (size_t v = 0; v < vals.size(); v++)
         {
@@ -458,28 +506,33 @@ TrainResult trainC50(const C50Tools& tools, const std::vector<FeatureRow>& rows,
   }
 
   std::string captured;
-  // Trainer options come from AITETRIS_C50_OPTS (space-separated, e.g.
-  // "-g" disables global tree pruning, "-b -t 10" boosts). Empty = the
-  // demo's defaults (pruned tree — measured 40% in-sample error on the
-  // 400-case cap; see docs/TODO.md).
+  // Trainer options: AITETRIS_C50_OPTS (demo trainer; space-separated,
+  // e.g. "-g" disables global tree pruning, "-b -t 10" boosts) /
+  // AITETRIS_C45_OPTS (R8 trainer; e.g. "-t 10" trials, "-w N"
+  // windowing). Empty = trainer defaults (demo: pruned tree — measured
+  // 40% in-sample error on the 400-case cap; see docs/TODO.md).
+  const char* optsEnv = r8Path ? "AITETRIS_C45_OPTS" : "AITETRIS_C50_OPTS";
   std::vector<std::string> extraOpts;
-  if (const char* opts = std::getenv("AITETRIS_C50_OPTS"))
+  if (const char* opts = std::getenv(optsEnv))
   {
     std::istringstream ss(opts);
     std::string o;
     while (ss >> o)
       extraOpts.push_back(o);
   }
-  std::vector<char*> argvVec;
-  argvVec.push_back(const_cast<char*>("c5.0demo"));
-  argvVec.push_back(const_cast<char*>("-f"));
-  argvVec.push_back(const_cast<char*>(stem.c_str()));
+  std::vector<std::string> argvStore;
+  argvStore.push_back(r8Path ? "c4.5" : "c5.0demo");
+  argvStore.push_back("-f");
+  argvStore.push_back(stem);
   for (auto& o : extraOpts)
-    argvVec.push_back(const_cast<char*>(o.c_str()));
+    argvStore.push_back(o);
+  std::vector<char*> argvVec;
+  for (auto& s : argvStore)
+    argvVec.push_back(const_cast<char*>(s.c_str()));
   argvVec.push_back(nullptr);
-  int status = runCaptured(tools.c50demo, argvVec.data(), dir, captured);
-  runlog("trainer opts: [%s]", getenv("AITETRIS_C50_OPTS")
-                                   ? getenv("AITETRIS_C50_OPTS") : "");
+  const std::string trainerPath = r8Path ? tools.c45trainer : tools.c50demo;
+  int status = runCaptured(trainerPath, argvVec.data(), dir, captured);
+  runlog("trainer opts: [%s]", std::getenv(optsEnv) ? std::getenv(optsEnv) : "");
 
   std::string logPath = dir + "/" + stem + ".train.log";
   writeFile(logPath, captured);
@@ -495,7 +548,7 @@ TrainResult trainC50(const C50Tools& tools, const std::vector<FeatureRow>& rows,
   }
   else
   {
-    res.err = "c5.0demo exit " + std::to_string(status) + " (see " + logPath + ")";
+    res.err = res.trainer + " exit " + std::to_string(status) + " (see " + logPath + ")";
   }
   return res;
 }
@@ -610,14 +663,16 @@ Predictor::Predictor(const C50Tools& tools, const std::string& dir, const std::s
   }
   if (attrs_.empty()) return;
 
-  // Backend selection (user decision 2026-12-25): in-process classification
-  // is the default; AITETRIS_C50_BACKEND=pty restores the legacy
-  // pty-driven `predict` subprocess path; AITETRIS_C50_BACKEND=c45
-  // selects the native C4.5 R8 tree reader (c45_model) for models
-  // trained by contrib/c4.5r8 (uncapped training).
+  // Backend selection: the .tree format on disk decides. The C4.5 R8
+  // trainer writes a binary tree whose first byte is '\n' (OutTree);
+  // the C5.0 demo writes a text tree starting with 'id='. Auto-detect
+  // picks the matching reader; AITETRIS_C50_BACKEND=pty forces the
+  // legacy pty-driven `predict` subprocess path (needs a See5 tree),
+  // =c45 forces the native reader.
   const char* be = getenv("AITETRIS_C50_BACKEND");
   usePty_ = (be != nullptr && std::string(be) == "pty");
-  useC45_ = (be != nullptr && std::string(be) == "c45");
+  useC45_ = (be != nullptr && std::string(be) == "c45") ||
+            firstByteIs(dir + "/" + stem + ".tree", '\n');
 
   if (useC45_)
   {

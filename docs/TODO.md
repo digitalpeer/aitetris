@@ -4,6 +4,14 @@ Living list. Items reference the 2026-12-25 autoplay-quality plan.
 
 ## Open
 
+- [ ] **Remove the C5.0 demo trainer entirely** (user decision 2026-12-25).
+      C4.5 R8 (`contrib/c4.5r8/R8/Src/c4.5`, uncapped) is the sole training
+      path going forward. Once the R8 path is benched on the full golden
+      dataset, remove: the `c50demo` search/invocation and
+      `AITETRIS_C50_TRAINER` selection in src/c50.cpp, the stratified
+      400-case sampling, the See5 text-tree reader (src/c50_inproc.cpp),
+      the legacy pty `predict` backend, demo-specific tests, and C5.0
+      references in docs/SPEC.
 - [ ] **Make CMake the required build** (user decision 2026-12-25). cmake
       3.16.3 is installed on the laptop; network reaches GitHub (Catch2
       FetchContent works). Missing package: **`libncurses-dev`** (system
@@ -12,7 +20,10 @@ Living list. Items reference the 2026-12-25 autoplay-quality plan.
       uses). Once every build machine has `libncurses-dev`, retire
       `build.sh` and make `cmake -B build && cmake --build build` the only
       documented path (SPEC §7).
-- [ ] **400-case cap — pick a workaround** (discuss with user). The C5.0
+- [x] **400-case cap — pick a workaround** (RESOLVED 2026-12-25: option 3,
+      native C4.5 R8 trainer, adopted as the preferred training path —
+      trainC50 uses it when present; demo fallback slated for removal, see
+      the open item above). Original options, kept for history: The C5.0
       demo trainer refuses >400 training cases per run; mine2 (492 rows) and
       golden (450) were both uniform-sampled to 400, so extra rows had zero
       effect. Options:
