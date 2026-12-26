@@ -186,6 +186,15 @@ Legacy modes `w`/`c` from the 2002 CLI map to `train` and (approximately)
 
 ## 5. Decision-tree pipeline spec (C5.0 hard dependency — user decision)
 
+> **Update 2026-12-26 — C5.0 demo removed.** The C5.0 demo trainer, its
+> 400-case cap, the See5 text-tree format, the in-proc RuleQuest reader and the
+> pty backend are gone (`src/c50_inproc.*`, `src/thirdparty/rulequest/`,
+> `contrib/*.tgz`, `tools/c50_probe.py`, `tools/convert_c45_tree.py`).
+> Training uses the native C4.5 R8 trainer (contrib/c4.5r8, uncapped);
+> classification is in-process via the native R8 binary-tree reader
+> (`src/c45_model.cpp`). The paragraphs below describe the pre-removal state
+> and are kept for history.
+
 - **Engine:** C5.0 demo (RuleQuest). User decision 2026-12-24: keep C5.0 as a
   hard dependency. The `contrib/C50Demo_linux.tgz` tarball (already in-repo) is
   extracted by CMake at configure time into the build tree (`build/c50/bin/`);

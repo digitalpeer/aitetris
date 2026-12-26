@@ -50,39 +50,13 @@ add_library(tetris_core STATIC
   src/session.cpp
   src/runlog.cpp
   src/c50.cpp
-  src/c50_inproc.cpp
-  src/c45_model.cpp
-  src/thirdparty/rulequest/rulequest.c)
-# The vendored RuleQuest sample source is frozen 2002 C code; these
-# suppressions silence its inherent quirks (pointer/int casts, K&R-style
-# parentheses, fall-off-the-end returns) — see its README.md.
-set_source_files_properties(src/thirdparty/rulequest/rulequest.c PROPERTIES
-  COMPILE_FLAGS "-Wno-int-to-pointer-cast -Wno-pointer-to-int-cast -Wno-parentheses -Wno-return-type -Wno-unused-parameter -Wno-maybe-uninitialized -Wno-format-overflow")
+ 
+  src/c45_model.cpp)
 target_include_directories(tetris_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 # ui.cpp spawns the batch trainer on a worker thread behind the progress
 # bar; pthreads is part of the public link surface of tetris_core.
 find_package(Threads REQUIRED)
 target_link_libraries(tetris_core PUBLIC Threads::Threads)
-if(UNIX AND NOT APPLE)
-  # forkpty/openpty/login_tty live in libutil on glibc.
-  target_link_libraries(tetris_core PUBLIC util)
-endif()
-
-# C5.0 demo binaries: extract the contrib tarball into the build tree so
-# the executable finds them next to itself (build/c50/bin). Configure-time,
-# idempotent; c50.cpp also searches $HOME/.aitetris/c50/bin and $PATH.
-set(C50_TARBALL ${CMAKE_CURRENT_SOURCE_DIR}/contrib/C50Demo_linux.tgz)
-if(EXISTS ${C50_TARBALL})
-  file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/c50)
-  execute_process(
-    COMMAND tar xzf ${C50_TARBALL}
-            -C ${CMAKE_CURRENT_BINARY_DIR}/c50 --strip-components=1
-    RESULT_VARIABLE C50_EXTRACT_RC)
-  if(NOT C50_EXTRACT_RC EQUAL 0)
-    message(WARNING "failed to extract ${C50_TARBALL} into build/c50")
-  endif()
-endif()
-
 # Playable executable (main + ncurses UI).
 add_executable(aitetris src/main.cpp src/ui.cpp)
 target_include_directories(aitetris PRIVATE ${CURSES_INCLUDE_DIRS})

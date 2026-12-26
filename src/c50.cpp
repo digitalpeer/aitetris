@@ -4,22 +4,12 @@
 #include "feature_rows.h"
 #include "runlog.h"
 
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
-#include <termios.h>
-#include <unistd.h>
-
-#if defined(__linux__)
-#include <pty.h>
-#include <utmp.h>  // login_tty (glibc keeps it here, not in pty.h)
-#else
-#include <util.h>
-#endif
-
-#include <fcntl.h>
-#include <poll.h>
 #include <signal.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <cerrno>
@@ -40,9 +30,6 @@ namespace tetris
 
 namespace
 {
-
-// Fixed seed: retraining the same session yields the same 400-case sample.
-constexpr unsigned kSampleSeed = 20261225;
 
 // Canonical feature-column order (also the .names/.data column order).
 const char* kFeatureColNames[] = {"piece",
@@ -235,17 +222,6 @@ bool fileExists(const std::string& path)
   return stat(path.c_str(), &st) == 0;
 }
 
-// True when the file exists and its first byte equals b. Used to
-// auto-detect the .tree format: C4.5 R8 binary trees start with '\n'
-// (OutTree), See5 text trees with 'i' ("id=..."). Missing file: false.
-bool firstByteIs(const std::string& path, unsigned char b)
-{
-  std::ifstream in(path, std::ios::binary);
-  if (!in) return false;
-  const int c = in.get();
-  return c == static_cast<int>(b);
-}
-
 // Search $PATH for an executable named `name`; "" when absent.
 std::string findInPath(const std::string& name)
 {
@@ -266,8 +242,6 @@ std::string findInPath(const std::string& name)
 bool findC50Tools(C50Tools& tools, std::string& err)
 {
   std::vector<std::string> dirs;
-  const char* env = getenv("AITETRIS_C50_DIR");
-  if (env != nullptr && env[0] != '\0') dirs.push_back(env);
   std::string ed = exeDir();
   if (!ed.empty())
   {
@@ -280,35 +254,18 @@ bool findC50Tools(C50Tools& tools, std::string& err)
   if (home != nullptr && home[0] != '\0')
     dirs.push_back(std::string(home) + "/.aitetris/c50/bin");
 
-  // Both trainers are optional here: trainC50 prefers the uncapped
-  // C4.5 R8 trainer and falls back to c5.0demo (400-case cap).
   for (const auto& d : dirs)
   {
-    if (tools.c50demo.empty() && execBit(d + "/c5.0demo"))
-      tools.c50demo = d + "/c5.0demo";
     if (tools.c45trainer.empty() && execBit(d + "/c4.5"))
       tools.c45trainer = d + "/c4.5";
   }
-  if (tools.c50demo.empty()) tools.c50demo = findInPath("c5.0demo");
   if (tools.c45trainer.empty()) tools.c45trainer = findInPath("c4.5");
 
-  // predict is optional: only the legacy pty backend uses it, and only
-  // meaningfully alongside a demo-trained (See5-format) tree.
-  if (!tools.c50demo.empty())
+  if (tools.c45trainer.empty())
   {
-    const std::string d =
-        tools.c50demo.substr(0, tools.c50demo.find_last_of('/'));
-    if (execBit(d + "/predict")) tools.predict = d + "/predict";
-    else tools.predict = findInPath("predict");
-  }
-
-  if (tools.c50demo.empty() && tools.c45trainer.empty())
-  {
-    err = "no trainer found (c5.0demo / c4.5; searched $AITETRIS_C50_DIR, " +
-          ed + "/c50/bin, contrib/c4.5r8/R8/Src, $HOME/.aitetris/c50/bin, "
-          "$PATH). Extract contrib/C50Demo_linux.tgz with "
-          "--strip-components=2 into $HOME/.aitetris/c50, or build "
-          "contrib/c4.5r8/R8/Src/c4.5.";
+    err = "no C4.5 R8 trainer found (searched " + ed +
+          "/c50/bin, contrib/c4.5r8/R8/Src, $HOME/.aitetris/c50/bin, "
+          "$PATH); build contrib/c4.5r8/R8/Src/c4.5.";
     return false;
   }
   return true;
@@ -324,86 +281,17 @@ TrainResult trainC50(const C50Tools& tools, const std::vector<FeatureRow>& rows,
     res.err = "no training rows";
     return res;
   }
-  // Trainer selection: the native C4.5 R8 trainer (no case cap) is
-  // preferred when present. AITETRIS_C50_TRAINER=demo forces the C5.0
-  // demo trainer (400-case cap), =r8 forces the R8 trainer.
-  const char* trainerWant = std::getenv("AITETRIS_C50_TRAINER");
-  const std::string want = trainerWant != nullptr ? trainerWant : "";
-  bool r8Path = (want != "demo");
-  if (want == "r8" && tools.c45trainer.empty())
-  {
-    res.err = "AITETRIS_C50_TRAINER=r8 but no c4.5 R8 trainer found";
-    return res;
-  }
-  if (r8Path && tools.c45trainer.empty()) r8Path = false;
-  if (!r8Path && tools.c50demo.empty())
-  {
-    res.err = "c5.0demo binary not found";
-    return res;
-  }
-  res.trainer = r8Path ? "c4.5r8" : "c5.0demo";
+  res.trainer = "c4.5r8";
   runlog("trainer: %s", res.trainer.c_str());
+  if (tools.c45trainer.empty())
+  {
+    res.err = "no C4.5 R8 trainer found";
+    return res;
+  }
 
-  // 1) Sample down to the demo cap (demo trainer only; the R8 path uses
-  // every row), stratified by (piece, orient class) so every label
-  // stratum is represented. Uniform sampling left coverage to chance (the
-  // golden dataset never exercised orient classes 2/3 of T/J/L).
-  // Reproducible: fixed seed, std::map's ordered strata.
+  // 1) Every row is used: the R8 trainer has no case cap.
   std::vector<size_t> idx(rows.size());
   for (size_t i = 0; i < idx.size(); i++) idx[i] = i;
-  if (!r8Path && idx.size() > static_cast<size_t>(kC50MaxCases))
-  {
-    std::map<std::pair<int, int>, std::vector<size_t>> strata;
-    for (size_t i : idx)
-      strata[std::make_pair(rows[i].piece, rows[i].orient)].push_back(i);
-    std::mt19937 rng(kSampleSeed);
-    for (auto& kv : strata)
-      std::shuffle(kv.second.begin(), kv.second.end(), rng);
-    const size_t N = static_cast<size_t>(kC50MaxCases);
-    if (strata.size() > N)
-    {
-      // More strata than cases: full coverage impossible; uniform fallback.
-      runlog("strata %zu exceed cap %d: uniform sampling fallback",
-             strata.size(), kC50MaxCases);
-      std::shuffle(idx.begin(), idx.end(), rng);
-      idx.resize(N);
-    }
-    else
-    {
-      // >=1 case per stratum, then distribute the remainder proportionally
-      // to stratum size (largest-remainder; ties by stratum key order).
-      std::vector<std::pair<std::pair<int, int>, std::vector<size_t>>>
-          entries(strata.begin(), strata.end());
-      std::vector<size_t> alloc(entries.size(), 1);
-      std::vector<size_t> frac(entries.size(), 0);
-      const size_t R = N - entries.size();
-      const size_t total = rows.size();
-      size_t given = 0;
-      for (size_t s = 0; s < entries.size(); s++)
-      {
-        const size_t prod = R * entries[s].second.size();
-        alloc[s] += prod / total;
-        frac[s] = prod % total;
-        given += prod / total;
-      }
-      // Hand out the leftover (R - given) one-by-one, largest remainder
-      // first; stable_sort keeps stratum-key order for ties.
-      std::vector<size_t> order(entries.size());
-      for (size_t s = 0; s < order.size(); s++) order[s] = s;
-      std::stable_sort(order.begin(), order.end(),
-                       [&](size_t a, size_t b) { return frac[a] > frac[b]; });
-      const size_t leftover = R - given;
-      for (size_t k = 0; k < leftover; k++) alloc[order[k % order.size()]]++;
-      std::vector<size_t> sampled;
-      sampled.reserve(N);
-      for (size_t s = 0; s < entries.size(); s++)
-        for (size_t k = 0; k < alloc[s]; k++)
-          sampled.push_back(entries[s].second[k]);
-      runlog("stratified sample: %zu strata over %zu rows -> %zu cases",
-             entries.size(), rows.size(), sampled.size());
-      idx.swap(sampled);
-    }
-  }
   res.casesUsed = static_cast<int>(idx.size());
 
   // 2) Class values: distinct OH strings, sorted.
@@ -468,17 +356,15 @@ TrainResult trainC50(const C50Tools& tools, const std::vector<FeatureRow>& rows,
     for (size_t c = 0; c < cols.size(); c++)
     {
       names << cols[c] << ": ";
-      // Ordinal columns get C5.0's [ordered] marker (range splits);
-      // C4.5 has no such marker — ReadName would fold "[ordered]" into
-      // the first value token — so the R8 path declares them
-      // "continuous" instead (same range-split behaviour).
-      if (isContinuousCol(cols[c]) || (r8Path && isOrderedCol(cols[c])))
+      // Ordinal columns: C4.5 has no [ordered] marker (ReadName would
+      // fold it into the first value token) — declare them "continuous"
+      // instead (same range-split behaviour).
+      if (isContinuousCol(cols[c]) || isOrderedCol(cols[c]))
       {
         names << "continuous";
       }
       else
       {
-        if (!r8Path && isOrderedCol(cols[c])) names << "[ordered] ";
         const auto& vals = colValues[c];
         for (size_t v = 0; v < vals.size(); v++)
         {
@@ -506,12 +392,9 @@ TrainResult trainC50(const C50Tools& tools, const std::vector<FeatureRow>& rows,
   }
 
   std::string captured;
-  // Trainer options: AITETRIS_C50_OPTS (demo trainer; space-separated,
-  // e.g. "-g" disables global tree pruning, "-b -t 10" boosts) /
-  // AITETRIS_C45_OPTS (R8 trainer; e.g. "-t 10" trials, "-w N"
-  // windowing). Empty = trainer defaults (demo: pruned tree — measured
-  // 40% in-sample error on the 400-case cap; see docs/TODO.md).
-  const char* optsEnv = r8Path ? "AITETRIS_C45_OPTS" : "AITETRIS_C50_OPTS";
+  // Trainer options: AITETRIS_C45_OPTS (R8 trainer; space-separated,
+  // e.g. "-t 10" trials, "-w N" windowing). Empty = trainer defaults.
+  const char* optsEnv = "AITETRIS_C45_OPTS";
   std::vector<std::string> extraOpts;
   if (const char* opts = std::getenv(optsEnv))
   {
@@ -521,7 +404,7 @@ TrainResult trainC50(const C50Tools& tools, const std::vector<FeatureRow>& rows,
       extraOpts.push_back(o);
   }
   std::vector<std::string> argvStore;
-  argvStore.push_back(r8Path ? "c4.5" : "c5.0demo");
+  argvStore.push_back("c4.5");
   argvStore.push_back("-f");
   argvStore.push_back(stem);
   for (auto& o : extraOpts)
@@ -530,7 +413,7 @@ TrainResult trainC50(const C50Tools& tools, const std::vector<FeatureRow>& rows,
   for (auto& s : argvStore)
     argvVec.push_back(const_cast<char*>(s.c_str()));
   argvVec.push_back(nullptr);
-  const std::string trainerPath = r8Path ? tools.c45trainer : tools.c50demo;
+  const std::string trainerPath = tools.c45trainer;
   int status = runCaptured(trainerPath, argvVec.data(), dir, captured);
   runlog("trainer opts: [%s]", std::getenv(optsEnv) ? std::getenv(optsEnv) : "");
 
@@ -542,8 +425,6 @@ TrainResult trainC50(const C50Tools& tools, const std::vector<FeatureRow>& rows,
   std::string treePath = dir + "/" + stem + ".tree";
   if (status == 0 && fileExists(treePath))
   {
-    // c5.0demo leaves an intermediate .tmp behind; remove on success.
-    unlink((dir + "/" + stem + ".tmp").c_str());
     res.ok = true;
   }
   else
@@ -611,7 +492,7 @@ std::string Predictor::valueFor(const std::string& attr, const FeatureRow& row) 
   return std::to_string(v);
 }
 
-Predictor::Predictor(const C50Tools& tools, const std::string& dir, const std::string& stem)
+Predictor::Predictor(const C50Tools&, const std::string& dir, const std::string& stem)
 {
   // Attribute names come from the generated .names file (single source
   // of truth): skip comment lines, then the first content line is the
@@ -663,252 +544,35 @@ Predictor::Predictor(const C50Tools& tools, const std::string& dir, const std::s
   }
   if (attrs_.empty()) return;
 
-  // Backend selection: the .tree format on disk decides. The C4.5 R8
-  // trainer writes a binary tree whose first byte is '\n' (OutTree);
-  // the C5.0 demo writes a text tree starting with 'id='. Auto-detect
-  // picks the matching reader; AITETRIS_C50_BACKEND=pty forces the
-  // legacy pty-driven `predict` subprocess path (needs a See5 tree),
-  // =c45 forces the native reader.
-  const char* be = getenv("AITETRIS_C50_BACKEND");
-  usePty_ = (be != nullptr && std::string(be) == "pty");
-  useC45_ = (be != nullptr && std::string(be) == "c45") ||
-            firstByteIs(dir + "/" + stem + ".tree", '\n');
-
-  if (useC45_)
-  {
-    if (!c45_.load(dir, stem))
-      markDead("c4.5 model load failed");
-    return;
-  }
-
-  if (!usePty_)
-  {
-    if (!inproc_.load(dir, stem))
-      markDead("in-proc model load failed");
-    return;
-  }
-
-  if (tools.predict.empty()) return;
-
-  int master = -1, slave = -1;
-  if (openpty(&master, &slave, nullptr, nullptr, nullptr) != 0) return;
-  pid_t pid = fork();
-  if (pid < 0)
-  {
-    close(master);
-    close(slave);
-    return;
-  }
-  if (pid == 0)
-  {
-    // Child: make the pty our controlling terminal, then exec predict.
-    if (login_tty(slave) != 0) _exit(127);
-    if (chdir(dir.c_str()) != 0) _exit(127);
-    char* argv[] = {const_cast<char*>("predict"),
-                    const_cast<char*>("-f"),
-                    const_cast<char*>(stem.c_str()),
-                    nullptr};
-    execv(tools.predict.c_str(), argv);
-    _exit(127);
-  }
-
-  close(slave);
-  master_ = master;
-  pid_ = pid;
-
-  // Echo is a property of the shared line discipline; turn it off so our
-  // written values don't pollute the read buffer.
-  struct termios tio;
-  if (tcgetattr(master_, &tio) == 0)
-  {
-    tio.c_lflag &= static_cast<tcflag_t>(~ECHO);
-    tcsetattr(master_, TCSANOW, &tio);
-  }
+  if (!c45_.load(dir, stem))
+    markDead("c4.5 model load failed");
 }
 
-Predictor::~Predictor()
-{
-  if (pid_ > 0)
-  {
-    kill(pid_, SIGKILL);
-    int status;
-    waitpid(pid_, &status, 0);
-  }
-  pid_ = -1;
-  if (master_ >= 0) close(master_);
-  master_ = -1;
-}
+Predictor::~Predictor() = default;
 
 void Predictor::markDead(const char* why)
 {
   if (getenv("AITETRIS_AUTOPLAY_TRACE"))
     std::fprintf(stderr, "predictor: dead (%s)\n", why);
-  if (!usePty_)
-  {
-    if (useC45_) c45_.release();
-    else inproc_.release();  // idempotent; inert from here on
-    return;
-  }
-  if (pid_ > 0)
-  {
-    kill(pid_, SIGKILL);
-    int status;
-    waitpid(pid_, &status, 0);
-  }
-  pid_ = -1;
-  if (master_ >= 0) close(master_);
-  master_ = -1;
-  buf_.clear();
+  c45_.release();  // idempotent; inert from here on
 }
 
 std::string Predictor::classify(const FeatureRow& row)
 {
-  if (!usePty_)
+  if (!c45_.loaded()) return "";
+  std::vector<std::string> vals;
+  vals.reserve(attrs_.size());
+  for (const auto& a : attrs_)
   {
-    // In-process backend: build the case line in .names attribute order.
-    if (useC45_) 
+    std::string v = valueFor(a, row);
+    if (v.empty())
     {
-      if (!c45_.loaded()) return "";
-    }
-    else if (!inproc_.loaded()) return "";
-    std::vector<std::string> vals;
-    vals.reserve(attrs_.size());
-    for (const auto& a : attrs_)
-    {
-      std::string v = valueFor(a, row);
-      if (v.empty())
-      {
-        markDead("unmodeled attribute");  // tree asks for something we don't model
-        return "";
-      }
-      vals.push_back(std::move(v));
-    }
-    return useC45_ ? c45_.classify(vals) : inproc_.classify(vals);
-  }
-
-  if (pid_ <= 0 || master_ < 0) return "";
-
-  // Child died on its own?
-  int status;
-  if (waitpid(pid_, &status, WNOHANG) == pid_)
-  {
-    markDead("child exited");
-    return "";
-  }
-
-  const auto deadline =
-      std::chrono::steady_clock::now() + std::chrono::seconds(5);
-  while (std::chrono::steady_clock::now() < deadline)
-  {
-    struct pollfd pfd;
-    pfd.fd = master_;
-    pfd.events = POLLIN;
-    pfd.revents = 0;
-    int pr = poll(&pfd, 1, 20);
-    if (pr < 0)
-    {
-      markDead("poll error");
+      markDead("unmodeled attribute");  // tree asks for something we don't model
       return "";
     }
-    if (pr > 0)
-    {
-      char tmp[4096];
-      ssize_t n = read(master_, tmp, sizeof(tmp));
-      if (n <= 0)
-      {
-        int st = 0;
-        if (waitpid(pid_, &st, WNOHANG) == pid_ &&
-            getenv("AITETRIS_AUTOPLAY_TRACE"))
-        {
-          if (WIFSIGNALED(st))
-            std::fprintf(stderr, "predictor: child killed by signal %d\n",
-                         WTERMSIG(st));
-          else if (WIFEXITED(st))
-            std::fprintf(stderr, "predictor: child exit code %d\n",
-                         WEXITSTATUS(st));
-        }
-        markDead("pty EIO");  // EIO: the pty slave is gone
-        return "";
-      }
-      buf_.append(tmp, static_cast<size_t>(n));
-    }
-
-    // Answer prompts until the case completes. Prompts arrive one at a
-    // time (predict blocks on stdin after each), so an attribute prompt
-    // is always at the buffer end when pending.
-    bool progressed = true;
-    while (progressed)
-    {
-      progressed = false;
-
-      // Attribute prompt "<name>: " at buffer end?
-      for (const auto& a : attrs_)
-      {
-        std::string prompt = a + ": ";
-        if (buf_.size() >= prompt.size() &&
-            memcmp(buf_.data() + buf_.size() - prompt.size(),
-                   prompt.data(), prompt.size()) == 0)
-        {
-          std::string value = valueFor(a, row);
-          if (value.empty())
-          {
-            markDead("unmodeled attribute");  // tree asks for something we don't model
-            return "";
-          }
-          value += '\n';
-          ssize_t w = write(master_, value.data(), value.size());
-          if (w < 0)
-          {
-            markDead("write error");
-            return "";
-          }
-          buf_.clear();  // prompt consumed
-          progressed = true;
-          break;
-        }
-      }
-
-      // Retry prompt -> case complete. Keep any bytes that arrived after
-      // the prompt (next case's first prompt may already be in the
-      // buffer); they belong to the next classify() call.
-      if (!progressed)
-      {
-        size_t pos = buf_.find("Retry, new case or quit");
-        if (pos != std::string::npos)
-        {
-          size_t tail = buf_.find("[r,n,q]: ", pos);
-          if (tail != std::string::npos)
-          {
-            std::string cls;
-            size_t arrow = buf_.find("->");
-            if (arrow != std::string::npos)
-            {
-              size_t p = arrow + 2;
-              while (p < buf_.size() &&
-                     (buf_[p] == ' ' || buf_[p] == '\t' || buf_[p] == '\r' ||
-                      buf_[p] == '\n'))
-                p++;
-              size_t s = p;
-              while (p < buf_.size() && buf_[p] != ' ' && buf_[p] != '\t' &&
-                     buf_[p] != '\r' && buf_[p] != '\n')
-                p++;
-              cls = buf_.substr(s, p - s);
-            }
-            buf_.erase(0, tail + 9);  // consume through "[r,n,q]: "
-            if (write(master_, "n\n", 2) < 0)
-            {
-              markDead("retry write failed");
-              return "";
-            }
-            return cls;
-          }
-        }
-      }
-    }
+    vals.push_back(std::move(v));
   }
-
-  markDead("5s stall");  // stalled
-  return "";
+  return c45_.classify(vals);
 }
 
 }  // namespace tetris

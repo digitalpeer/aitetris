@@ -14,20 +14,11 @@ if [ -d "$SYSROOT/usr/include" ]; then
 fi
 
 mkdir -p build
-# Vendored RuleQuest sample source: one C TU (see
-# src/thirdparty/rulequest/README.md — the suppressions silence its
-# inherent 2002-code quirks, not aitoris issues).
-RQ_WARN=(-Wno-int-to-pointer-cast -Wno-pointer-to-int-cast -Wno-parentheses
-          -Wno-return-type -Wno-unused-parameter -Wno-maybe-uninitialized \
-          -Wno-format-overflow)
-gcc -O2 -Wall -Wextra "${RQ_WARN[@]}" -I src/thirdparty/rulequest \
-  -c src/thirdparty/rulequest/rulequest.c -o build/rulequest.o
 g++ -std=c++17 -O2 -Wall -Wextra "${INCLUDES[@]}" \
   src/main.cpp src/game.cpp src/score_history.cpp src/feature_rows.cpp \
-  src/session.cpp src/runlog.cpp src/c50.cpp src/c50_inproc.cpp \
+  src/session.cpp src/runlog.cpp src/c50.cpp \
   src/c45_model.cpp src/ui.cpp \
-  build/rulequest.o \
-  "${LIBS[@]}" -lutil -o build/aitetris
+  "${LIBS[@]}" -o build/aitetris
 echo "built build/aitetris"
 
 # Headless golden-dataset generator (greedy heuristic bot -> session CSV).
@@ -47,6 +38,6 @@ echo "built build/gen_search"
 # Headless autoplay evaluation harness (fixed-seed benchmark; no ncurses).
 g++ -std=c++17 -O2 -Wall -Wextra -I src \
   tools/bench_autoplay.cpp src/game.cpp src/feature_rows.cpp src/session.cpp \
-  src/c50.cpp src/c50_inproc.cpp src/c45_model.cpp src/runlog.cpp \
-  build/rulequest.o -lutil -o build/bench_autoplay
+  src/c50.cpp src/c45_model.cpp src/runlog.cpp \
+  -o build/bench_autoplay
 echo "built build/bench_autoplay"

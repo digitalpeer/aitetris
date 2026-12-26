@@ -824,10 +824,7 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose)
     {
       predictor.reset(new Predictor(tools, sessionDir(sessionName), "model"));
       modelNote = "model trained on " + std::to_string(train.casesUsed) +
-                  " cases (" + train.trainer + "), backend=" +
-                  (predictor->usingPty() ? "pty"
-                                         : (predictor->usingC45() ? "c45"
-                                                                  : "inproc")) +
+                  " cases (" + train.trainer + "), backend=c45"
                   " (rules: " + rulesTxtPath(sessionName) + ")";
     }
     else

@@ -4,14 +4,16 @@ Living list. Items reference the 2026-12-25 autoplay-quality plan.
 
 ## Open
 
-- [ ] **Remove the C5.0 demo trainer entirely** (user decision 2026-12-25).
+- [x] **Remove the C5.0 demo trainer entirely** (DONE 2026-12-26).
       C4.5 R8 (`contrib/c4.5r8/R8/Src/c4.5`, uncapped) is the sole training
-      path going forward. Once the R8 path is benched on the full golden
-      dataset, remove: the `c50demo` search/invocation and
+      path. Removed: the `c50demo` search/invocation and
       `AITETRIS_C50_TRAINER` selection in src/c50.cpp, the stratified
       400-case sampling, the See5 text-tree reader (src/c50_inproc.cpp),
-      the legacy pty `predict` backend, demo-specific tests, and C5.0
-      references in docs/SPEC.
+      the vendored RuleQuest source (src/thirdparty/rulequest/), the legacy
+      pty `predict` backend, the demo-specific tests, and C5.0 references
+      in the build files (`-lutil`, C50_TARBALL extraction). `tools/`
+      c50_probe.py and convert_c45_tree.py deleted. `AITETRIS_C45_OPTS`
+      and `AITETRIS_SCHEMA` remain as the tuning knobs.
 - [ ] **Make CMake the required build** (user decision 2026-12-25). cmake
       3.16.3 is installed on the laptop; network reaches GitHub (Catch2
       FetchContent works). Missing package: **`libncurses-dev`** (system

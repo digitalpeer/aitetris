@@ -9,7 +9,7 @@
 // subprocess, no format conversion (the C5.0 text-format conversion
 // was abandoned — the two formats are semantically incompatible).
 //
-// Contract mirrors InProcModel (c50_inproc.h): load(dir, stem) reads
+// Contract: load(dir, stem) reads
 // <dir>/<stem>.names + <stem>.tree; classify(values) takes the
 // attribute values as strings in .names attribute order and returns
 // the class string, or "" when the model is inert or the case count
