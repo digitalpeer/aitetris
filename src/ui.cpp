@@ -58,10 +58,11 @@ const int kPlayTotalH = kBoardHeight + 2;                   // 20 rows
 // each glyph pair repeats for every cell of its piece. Indexed by
 // PieceType (game.h enum order: I, O, T, S, Z, J, L).
 // Per-piece cell textures. Each game cell is two terminal columns wide,
-// so a "rock" is a two-char pair. User feedback 2026-12-26: the dithered
-// per-type glyphs (░▒▓▚▞▙) read as noise and made the board hard to parse;
-// all pieces now use the clean solid block pair. The array is kept so a
-// per-type distinction can be reintroduced later if ever wanted.
+// so a "rock" is a two-char pair. User feedback 2026-12-26 (round 2):
+// matching the reference ncurses-tetris look means a dark screen with
+// COLOURED checkerboard pieces, so cells are drawn as ACS_CKBOARD pairs
+// tinted per type on black (see drawPieceCell); the solid-glyph strings
+// below remain only as the no-colour fallback path.
 const char* const kPieceGlyphs[kPieceCount] = {
     "\u2588\u2588",  // I
     "\u2588\u2588",  // O
@@ -72,10 +73,10 @@ const char* const kPieceGlyphs[kPieceCount] = {
     "\u2588\u2588",  // L
 };
 
-// Monochrome LCD palette: user asked for green first (round 3) then
-// switched to neutral grey (2026-12-25). Pair 1 is the ONE text colour
-// pair (dark glyphs on a white panel) used by ALL drawn text.
-// Color pairs beyond 1 are reserved for future extra-stats UI only.
+// Dark-screen palette (user request 2026-12-26: look like the reference
+// ncurses-tetris screenshot — black screen, coloured pieces). Pair 1 is
+// the text pair (light glyphs on black); pairs 2..8 tint the seven piece
+// types the way the reference tints its board.
 bool g_color = false;
 
 // Current-mode label (user request 2026-12-25): drawn embedded in the
@@ -90,18 +91,29 @@ void initColors()
   start_color();
   use_default_colors();
   const bool wide = COLORS >= 256;
-  // Grey hue (user request 2026-12-25): dark-grey pixels on a light
-  // grey panel — neutral monochrome LCD, no green tint.
-  // User rule (2026-12-25): the app MUST control both glyph and
-  // background colors — do not leave either to the terminal theme.
-  // Fixed light LCD scheme: dark glyphs on a white panel.
   (void)wide;
-  if (wide)
-    init_color(2, 30, 30, 30);  // near-black glyphs, soft on white
-  init_pair(1, 2, COLOR_WHITE);
+  // Text pair: light glyphs on black (reference: plain light text on a
+  // dark screen). User rule (2026-12-25): the app MUST control both
+  // glyph and background colors — do not leave either to the theme.
+  init_pair(1, COLOR_WHITE, COLOR_BLACK);
+  // Piece pairs 2..8, indexed PieceI..PieceL: classic tetris hues on the
+  // black background, mirroring the reference's coloured cells.
+  init_pair(2, COLOR_CYAN, COLOR_BLACK);    // I
+  init_pair(3, COLOR_YELLOW, COLOR_BLACK);  // O
+  init_pair(4, COLOR_MAGENTA, COLOR_BLACK); // T
+  init_pair(5, COLOR_GREEN, COLOR_BLACK);   // S
+  init_pair(6, COLOR_RED, COLOR_BLACK);     // Z
+  init_pair(7, COLOR_BLUE, COLOR_BLACK);    // J
+  init_pair(8, COLOR_WHITE, COLOR_BLACK);   // L (light grey in the ref)
   g_color = true;
-  // Tint the whole screen like an LCD panel: erase() then fills with it.
+  // Dark screen: erase() fills the whole terminal with this background.
   bkgd(COLOR_PAIR(1) | ' ');
+}
+
+// Colour pair for a piece type (2..8); pair 1 (plain text) when no colour.
+int piecePair(int piece)
+{
+  return g_color ? (2 + (piece % kPieceCount)) : 1;
 }
 
 // Attribute set for ALL drawn text (user feedback 2026-12-25: the app
@@ -112,6 +124,22 @@ void initColors()
 int textAttr(int accents = 0)
 {
   return g_color ? (COLOR_PAIR(1) | accents) : accents;
+}
+
+// One piece cell = two terminal columns of checkerboard texture, tinted
+// with the piece's colour pair — the reference's draw loop (KX=2, KY=1,
+// ACS_CKBOARD, per-piece colour).
+void drawPieceCell(int y, int x, int piece)
+{
+  if (!g_color)
+  {
+    mvaddstr(y, x, kPieceGlyphs[piece % kPieceCount]);
+    return;
+  }
+  attron(COLOR_PAIR(piecePair(piece)));
+  mvaddch(y, x, ACS_CKBOARD);
+  mvaddch(y, x + 1, ACS_CKBOARD);
+  attroff(COLOR_PAIR(piecePair(piece)));
 }
 
 void drawCell(int y, int x, const char* glyph)
@@ -170,9 +198,8 @@ void drawNextPiece(int y, int x, int piece)
 {
   int cells[4][2];
   pieceCells(piece, 0, cells);
-  const char* glyph = kPieceGlyphs[piece % kPieceCount];
   for (int c = 0; c < 4; c++)
-    drawCell(y + 1 + cells[c][1], x + 1 + cells[c][0] * 2, glyph);
+    drawPieceCell(y + 1 + cells[c][1], x + 1 + cells[c][0] * 2, piece);
 }
 
 // Overlay status lines (PAUSED / QUIT? / GAME OVER) centred over the
@@ -247,8 +274,7 @@ void draw(const Game& game, bool paused, bool quitConfirm)
     {
       const int v = game.cellAt(y, x);
       if (v != 0)
-        drawCell(oy + y + 1, ox + x * 2 + 1,
-                 kPieceGlyphs[(v - 1) % kPieceCount]);
+        drawPieceCell(oy + y + 1, ox + x * 2 + 1, (v - 1) % kPieceCount);
     }
   }
 
@@ -258,10 +284,10 @@ void draw(const Game& game, bool paused, bool quitConfirm)
   {
     int cells[4][2];
     pieceCells(game.currentPiece(), game.currentRotation(), cells);
-    const char* glyph = kPieceGlyphs[game.currentPiece() % kPieceCount];
     for (int c = 0; c < 4; c++)
-      drawCell(oy + game.currentRow() + 1 + cells[c][1],
-               ox + (game.currentCol() + cells[c][0]) * 2 + 1, glyph);
+      drawPieceCell(oy + game.currentRow() + 1 + cells[c][1],
+                    ox + (game.currentCol() + cells[c][0]) * 2 + 1,
+                    game.currentPiece());
   }
 
   // Right panel, top to bottom: SCORE, LEVEL, LINES, NEXT — equal
@@ -1029,7 +1055,12 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose)
               game.currentPiece(), game.currentCol(), game.currentRotation());
           if (curLeft == goalHcol)
             break;
-          if (game.currentCol() < goalHcol)
+          // Compare the footprint's left edge with the goal, NOT the box
+          // origin: rotated pieces (vertical I) have a min-x offset inside
+          // their bounding box, so currentCol and the left edge differ and
+          // an origin-based test oscillates around the goal (user report
+          // 2026-12-26: I-piece "shaking bar" for a couple of seconds).
+          if (curLeft < goalHcol)
           {
             if (!game.moveRight())
               break;
@@ -1061,7 +1092,8 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose)
                                              game.currentRotation());
           if (curLeft != goalHcol && moveTries < 24)
           {
-            if (game.currentCol() < goalHcol)
+            // Left-edge comparison, same reason as the spawn placement.
+            if (curLeft < goalHcol)
               game.moveRight();
             else
               game.moveLeft();

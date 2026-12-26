@@ -44,8 +44,8 @@ Living list. Items reference the 2026-12-25 autoplay-quality plan.
 - [ ] **Schema v2 features** (hole-column positions, well detection,
       row-completion potential) — gated on bench numbers: only add if the
       1-ply tree plateaus after better data. See `tools/bench_autoplay.cpp`.
-- [ ] **Investigate mine2 vs golden gap** with the bench harness now that
-      both datasets can be compared under identical seeds/levels.
+- [x] **Investigate mine2 vs golden gap** (MOOT 2026-12-26: mine2 deleted in
+      the sessions cleanup; the C4.5 plateau conclusion superseded it anyway).
 - [x] **UI: replace zebra stripes with per-piece rock textures** (user
       request 2026-12-26; DONE). `kPieceGlyphs` now holds uniform
       per-type pairs: I solid, O bordered+centre (GB rock), T dense,
