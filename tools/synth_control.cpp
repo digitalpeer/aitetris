@@ -1,7 +1,7 @@
 // Positive control: can the splithalf machinery learn a KNOWN function of
 // the features? Generates synthetic rows where the label is a simple
 // axis-aligned function, then runs the same train/test split.
-#include "c50.h"
+#include "c45.h"
 #include "feature_rows.h"
 #include "runlog.h"
 #include "session.h"
@@ -73,14 +73,14 @@ int main(int argc, char** argv)
 
   tetris::ensureSession("learn_exp");
   const std::string dir = tetris::sessionDir("learn_exp");
-  tetris::C50Tools tools;
+  tetris::C45Tools tools;
   std::string toolsErr;
-  if (!tetris::findC50Tools(tools, toolsErr))
+  if (!tetris::findC45Tools(tools, toolsErr))
   {
     std::fprintf(stderr, "%s\n", toolsErr.c_str());
     return 2;
   }
-  const tetris::TrainResult tr = tetris::trainC50(tools, A, dir, "model");
+  const tetris::TrainResult tr = tetris::trainC45(tools, A, dir, "model");
   if (!tr.ok)
   {
     std::fprintf(stderr, "training failed: %s\n", tr.err.c_str());

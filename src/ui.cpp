@@ -12,9 +12,10 @@
 #include <cstdlib>
 #include <thread>
 
-#include "c50.h"
+#include "c45.h"
 #include "feature_rows.h"
 #include "game.h"
+#include "placement.h"
 #include "runlog.h"
 #include "score_history.h"
 #include "session.h"
@@ -798,19 +799,27 @@ static bool modelFresh(const std::string& sessionName)
   return modelMtime >= csvSt.st_mtime;
 }
 
-void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose)
+void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
+                     bool searchActor)
 {
   // ---- Batch training pipeline (SPEC §6): rows -> trainer -> .tree ----
-  const std::vector<FeatureRow> rows = loadTrainingRows(sessionName);
+  // The search actor (built-in perfect player) needs no rows at all.
+  std::vector<FeatureRow> rows;
+  if (!searchActor)
+    rows = loadTrainingRows(sessionName);
   const bool skipTrain = std::getenv("AITETRIS_SKIP_TRAIN") != nullptr;
   const bool forceTrain = std::getenv("AITETRIS_FORCE_TRAIN") != nullptr;
-  C50Tools tools;
+  C45Tools tools;
   std::string toolsErr;
-  const bool haveTools = findC50Tools(tools, toolsErr);
+  const bool haveTools = findC45Tools(tools, toolsErr);
   std::unique_ptr<Predictor> predictor;
   std::string modelNote;
   bool doTrain = false;
-  if (skipTrain || (!forceTrain && modelFresh(sessionName)))
+  if (searchActor)
+  {
+    modelNote = "perfect player: 2-ply search actor (no tree)";
+  }
+  else if (skipTrain || (!forceTrain && modelFresh(sessionName)))
   {
     modelNote = skipTrain ? "skip-train: using existing model files"
                           : "model up-to-date with training.csv "
@@ -852,7 +861,7 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose)
     TrainResult train;
     std::thread worker([&]
     {
-      train = trainC50(tools, rows, sessionDir(sessionName), "model");
+      train = trainC45(tools, rows, sessionDir(sessionName), "model");
       done.store(true);
     });
     const auto t0 = std::chrono::steady_clock::now();
@@ -891,7 +900,8 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose)
   const std::string fallbackClass = majorityClass(rows);
   runlog("autoplay session=%s rows=%zu model=%s", sessionName.c_str(),
          rows.size(), modelNote.c_str());
-  g_modeLabel = "AUTOPLAY: " + sessionName;
+  g_modeLabel = searchActor ? "AUTOPLAY: search (2-ply)"
+                             : "AUTOPLAY: " + sessionName;
 
   // AITETRIS_AUTOPLAY_TRACE=1 logs one line per piece to stderr: the
   // predicted class and the goal actually applied, plus the real placement
@@ -907,6 +917,7 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose)
   bool newPiece = false;
   int rotTries = 0;
   int moveTries = 0;
+  TieBreaker tb(12345);  // search-actor tie-break (deterministic)
 
   // Classify the currently-spawned piece and set the goal. Invalid or
   // missing classes clamp to "drop at spawn" (neutral best effort).
@@ -915,7 +926,17 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose)
     FeatureRow row;
     extractSpawnFeatures(g, row);
     std::string cls;
-    if (predictor && predictor->alive())
+    if (searchActor)
+    {
+      // Built-in perfect player: exhaustive 2-ply search over every
+      // legal placement; the goal is expressed in the same orient/hcol
+      // coordinates the tree path uses.
+      const Placement tp = chooseBestTeacher(g, g.lines(), tb);
+      const int rot = rotationAfterPresses(g, tp.presses);
+      cls = std::to_string(orientClass(g.currentPiece(), rot)) +
+            std::to_string(leftEdgeColumn(g.currentPiece(), tp.col, rot));
+    }
+    else if (predictor && predictor->alive())
       cls = predictor->classify(row);
     int a = -1;
     int b = -1;

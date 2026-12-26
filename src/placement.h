@@ -12,6 +12,7 @@
 
 #include <cmath>
 #include <cstdlib>
+#include <limits>
 #include <random>
 #include <sstream>
 #include <utility>
@@ -62,11 +63,15 @@ inline std::vector<std::pair<int, tetris::Game>> rotationStates(
     const tetris::Game& game)
 {
   std::vector<std::pair<int, tetris::Game>> states;
-  tetris::Game spawn = game;
-  states.emplace_back(0, spawn);
+  tetris::Game r = game;
+  states.emplace_back(0, r);
+  // Accumulate presses: each iteration rotates the PREVIOUS state once,
+  // so a 4-rotation piece yields rotations 0..3. (An earlier version
+  // re-copied the spawn state every iteration, which collapsed the
+  // enumeration to {0,1} and starved the teacher/tree of orient 2/3;
+  // fixed 2026-12-26 after an external review caught it.)
   for (int presses = 1; presses <= 4; presses++)
   {
-    tetris::Game r = spawn;
     if (!r.rotateCW())
       break;
     bool seen = false;
@@ -205,6 +210,91 @@ inline void dropOne(tetris::Game& g, int& spawnCount)
     }
     g.softDrop();
   }
+}
+
+// ---- Teacher policy: the "perfect player" search (2026-12-26) ----
+//
+// Exhaustive greedy search over every legal placement of the current
+// piece (all reachable rotations x reachable anchor columns), scored by
+// scoreBoard on the resulting board. With g_teacherPly >= 2 the score
+// adds the best placement of the NEXT piece (1-piece lookahead). This is
+// the policy that generated the golden training labels (gen_dagger) and
+// the one `--actor search` (UI autoplay + bench) uses as the built-in
+// perfect player. The headless tools keep their own local copies of the
+// same policy; this is the shared one for src/ consumers.
+
+inline int g_teacherPly = 2;
+
+inline double placementValue(const tetris::Game& game, const Placement& p,
+                             int linesAtStart)
+{
+  tetris::Game sim = game;
+  int sSpawns = 0;
+  sim.onSpawn = [&sSpawns](const tetris::Game&) { sSpawns++; };
+  sim.onLock = nullptr;
+  for (int i = 0; i < p.presses; i++)
+    if (!sim.rotateCW())
+      break;
+  moveToCol(sim, p.col);
+  dropOne(sim, sSpawns);
+  if (sim.isGameOver())
+    return -1.0e9;
+  const double s1 = scoreBoard(sim, linesAtStart);
+  if (g_teacherPly <= 1)
+    return s1;
+
+  double best2 = -std::numeric_limits<double>::infinity();
+  for (const auto& nst : rotationStates(sim))
+  {
+    for (int ncol : reachableCols(nst.second))
+    {
+      tetris::Game sim2 = nst.second;
+      int nSpawns = 0;
+      sim2.onSpawn = [&nSpawns](const tetris::Game&) { nSpawns++; };
+      sim2.onLock = nullptr;
+      moveToCol(sim2, ncol);
+      dropOne(sim2, nSpawns);
+      if (sim2.isGameOver())
+        continue;
+      const double s2 = scoreBoard(sim2, linesAtStart);
+      if (s2 > best2)
+        best2 = s2;
+    }
+  }
+  if (best2 == -std::numeric_limits<double>::infinity())
+    return -1.0e9;
+  return s1 + best2;
+}
+
+inline Placement chooseBestTeacher(const tetris::Game& game, int linesAtStart,
+                                   TieBreaker& tb)
+{
+  double bestScore = -std::numeric_limits<double>::infinity();
+  int tieCount = 0;
+  Placement best{0, game.currentCol()};
+  for (const auto& st : rotationStates(game))
+  {
+    for (int col : reachableCols(st.second))
+    {
+      const double s =
+          placementValue(game, Placement{st.first, col}, linesAtStart);
+      if (tb.better(s, bestScore, tieCount))
+      {
+        bestScore = s;
+        best = Placement{st.first, col};
+      }
+    }
+  }
+  return best;
+}
+
+inline int rotationAfterPresses(const tetris::Game& game, int presses)
+{
+  tetris::Game tmp = game;
+  for (int i = 0; i < presses; i++)
+    if (!tmp.rotateCW())
+      break;
+  return tmp.currentRotation();
 }
 
 #endif  // TETRIS_PLACEMENT_TOOLS_H

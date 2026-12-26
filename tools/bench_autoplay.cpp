@@ -13,7 +13,7 @@
 //
 // usage: bench_autoplay [--session NAME] [--games N] [--level L]
 //                      [--seed S] [--trace]
-#include "c50.h"
+#include "c45.h"
 #include "feature_rows.h"
 #include "game.h"
 #include "placement.h"
@@ -61,6 +61,7 @@ int main(int argc, char** argv)
   bool trace = false;
   bool oracle = false;
   bool accuracy = false;
+  bool searchActor = false;
   for (int i = 1; i < argc; i++)
   {
     if (std::strcmp(argv[i], "--session") == 0 && i + 1 < argc)
@@ -78,6 +79,19 @@ int main(int argc, char** argv)
       oracle = true;
     else if (std::strcmp(argv[i], "--accuracy") == 0)
       accuracy = true;
+    else if (std::strcmp(argv[i], "--actor") == 0 && i + 1 < argc)
+    {
+      const std::string a = argv[++i];
+      if (a == "search")
+        searchActor = true;
+      else if (a == "tree")
+        searchActor = false;
+      else
+      {
+        std::fprintf(stderr, "bench_autoplay: --actor must be tree|search\n");
+        return 1;
+      }
+    }
     else
     {
       std::fprintf(stderr,
@@ -190,12 +204,16 @@ int main(int argc, char** argv)
   // AITETRIS_SKIP_TRAIN=1 uses the model files as-is (e.g. a tree
   // produced by an external trainer such as C4.5 R8).
   const bool skipTrain = std::getenv("AITETRIS_SKIP_TRAIN") != nullptr;
-  tetris::C50Tools tools;
+  tetris::C45Tools tools;
   std::string toolsErr;
-  const bool haveTools = tetris::findC50Tools(tools, toolsErr);
+  const bool haveTools = tetris::findC45Tools(tools, toolsErr);
   std::unique_ptr<tetris::Predictor> predictor;
   std::string modelNote = "no model (drop-at-spawn)";
-  if (skipTrain)
+  if (searchActor)
+  {
+    modelNote = "perfect player: 2-ply search actor (no tree)";
+  }
+  else if (skipTrain)
   {
     modelNote = "skip-train: using existing model files";
     predictor.reset(new tetris::Predictor(tools,
@@ -205,7 +223,7 @@ int main(int argc, char** argv)
   else if (haveTools && !rows.empty())
   {
     const tetris::TrainResult tr =
-        tetris::trainC50(tools, rows, tetris::sessionDir(sessionName),
+        tetris::trainC45(tools, rows, tetris::sessionDir(sessionName),
                          "model");
     if (tr.ok)
     {
@@ -226,7 +244,7 @@ int main(int argc, char** argv)
 
   if (accuracy)
   {
-    if (!predictor)
+    if (searchActor || !predictor)
     {
       std::fprintf(stderr, "bench_autoplay: no model to evaluate\n");
       return 1;
@@ -328,6 +346,7 @@ int main(int argc, char** argv)
 
   const std::string fallbackClass = tetris::majorityClass(rows);
   int invalidPredictions = 0;
+  TieBreaker tb(12345);
 
   std::vector<GameResult> results;
   results.reserve(static_cast<size_t>(games));
@@ -344,7 +363,19 @@ int main(int argc, char** argv)
         recSpawn(gm);
       tetris::FeatureRow row;
       tetris::extractSpawnFeatures(gm, row);
-      std::string cls = predictor ? predictor->classify(row) : std::string();
+      std::string cls;
+      if (searchActor)
+      {
+        // Built-in perfect player: exhaustive 2-ply search over every
+        // legal placement, expressed in orient/hcol coordinates.
+        const Placement tp = chooseBestTeacher(gm, gm.lines(), tb);
+        const int rot = rotationAfterPresses(gm, tp.presses);
+        cls = std::to_string(tetris::orientClass(gm.currentPiece(), rot)) +
+              std::to_string(tetris::leftEdgeColumn(gm.currentPiece(), tp.col,
+                                                    rot));
+      }
+      else
+        cls = predictor ? predictor->classify(row) : std::string();
       if (cls.size() != 2 || !std::isdigit(static_cast<unsigned char>(cls[0])) ||
           !std::isdigit(static_cast<unsigned char>(cls[1])))
       {

@@ -77,13 +77,46 @@ Living list. Items reference the 2026-12-25 autoplay-quality plan.
 
 ## Autoplay improvement ideas (backlog)
 
+From the 2026-12-26 external review (evaluator-tree formulation, pruning
+sweep, DAgger, weight tuning, mirror augmentation, regret metric,
+slide-then-rotate reachability):
+
+- [ ] **Evaluator-tree formulation**: train a C4.5 tree on *resulting*
+      boards (predict binned teacher scoreBoard, or top-3 placement)
+      instead of the pre-state argmax; enumerate candidates at play time
+      and pick the argmax of tree-scored boards. Keeps "tree is the
+      brains" while matching the standard Tetris-AI formulation.
+- [ ] **Pruning sweep** (`-c`/`-m` via AITETRIS_C45_OPTS; defaults are
+      -c 25 -m 2) measured with splithalf AND bench lines/piece; margin-
+      aware labels (teacher-best minus second-best) and a deterministic
+      canonical tie-break; report regret (teacher value of the tree's move
+      vs the teacher's) as the headline metric, not just OH agreement.
+- [ ] **DAgger aggregation**: gen_dagger exists but has never been run;
+      aggregate teacher-labelled rows from tree-actor trajectories and
+      train on the union (fixes behavior-cloning covariate shift).
+- [ ] **Teacher weight search**: GA / grid over AITETRIS_EVAL_W weights
+      (lines, holes, bump, sumH, maxH) against bench lines/piece.
+- [ ] **Mirror augmentation**: flip h0..h9 + mirror hcol (remap orient
+      for chiral pieces) to double the data and teach the symmetry.
+- [ ] **Slide-then-rotate reachability**: the teacher only rotates-then-
+      slides, so slide-then-rotate placements are invisible to it; human
+      rows can contain them. Decide whether to widen the candidate set.
 - [ ] **Mismatch mining / self-correction**: during autoplay, record rows
       where the model's prediction differs from the 1-piece-lookahead
       labeler's choice; periodically retrain on the accumulated mismatch
       set instead of the whole CSV (cheap targeted correction).
-- [ ] **Per-orientation-class trees**: one C4.5 tree per piece type (or
-      per orient class) instead of a single 2-digit-class tree; narrower
-      label space per tree, faster inference, possibly better accuracy.
+- [x] **Per-orientation-class trees / two-tree target** (MEASURED
+      2026-12-26, rejected): split the joint OH label into two C4.5
+      trees (orient digit + hcol digit, `AITETRIS_TARGET=split`);
+      heldout 30.07% vs joint 43.28% on fixed data (33.49 vs 40.42 on
+      pre-fix data). The joint tree exploits orient↔hcol correlation
+      that independent trees cannot express. Joint stays default.
+- [x] **rotationStates() enumeration bug** (FIXED 2026-12-26, caught by
+      external review): the presses loop re-copied the spawn state each
+      iteration, so only rotations {0,1} were ever enumerated and the
+      golden CSV contained orient ∈ {0,1} only. Fixed; golden
+      regenerated (100,090 rows, all four orient classes); joint heldout
+      40.42% -> 43.28%, bench tree 37.0 -> 41.2 pieces/game.
 - [ ] **Two-ply lookahead at play time** for the first N rows per game
       (hard openings) falling back to the tree in mid-game.
 - [ ] **Level-aware features**: gravity speed feature so the tree can

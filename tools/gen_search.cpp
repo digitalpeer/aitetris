@@ -35,47 +35,6 @@ namespace
 // piece AND the next piece placed optimally). gamma = 1.0 — both terms
 // reward the same board-quality features; the sum simply weights the
 // two-piece state more heavily than the one-piece state.
-double placementValue(const tetris::Game& game, const Placement& p,
-                      int linesAtStart)
-{
-  tetris::Game sim = game;
-  int simSpawns = 0;
-  sim.onSpawn = [&simSpawns](const tetris::Game&) { simSpawns++; };
-  sim.onLock = nullptr;
-  for (int i = 0; i < p.presses; i++)
-    if (!sim.rotateCW())
-      break;
-  moveToCol(sim, p.col);
-  dropOne(sim, simSpawns);
-  if (sim.isGameOver())
-    return -1.0e9;  // a placement that tops out is never best
-  const double s1 = scoreBoard(sim, linesAtStart);
-
-  // Inner ply: the best placement of the *next* piece on the resulting
-  // board. sim's current piece is now the next piece; enumerate its
-  // rotations/columns the same way.
-  double best2 = -std::numeric_limits<double>::infinity();
-  for (const auto& nst : rotationStates(sim))
-  {
-    for (int ncol : reachableCols(nst.second))
-    {
-      tetris::Game sim2 = nst.second;
-      int nSpawns = 0;
-      sim2.onSpawn = [&nSpawns](const tetris::Game&) { nSpawns++; };
-      sim2.onLock = nullptr;
-      moveToCol(sim2, ncol);
-      dropOne(sim2, nSpawns);
-      if (sim2.isGameOver())
-        continue;
-      const double s2 = scoreBoard(sim2, linesAtStart);
-      if (s2 > best2)
-        best2 = s2;
-    }
-  }
-  if (best2 == -std::numeric_limits<double>::infinity())
-    return -1.0e9;  // every next-piece placement tops out
-  return s1 + best2;
-}
 
 // Best placement for the current piece under 1-piece lookahead.
 Placement chooseBest(const tetris::Game& game, int linesAtStart,

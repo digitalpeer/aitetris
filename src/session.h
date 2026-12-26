@@ -4,7 +4,7 @@
 //   sessions/
 //     active                  ← one line: name of the active session
 //     <name>/training.csv     ← rows: piece,next,h0..h9,holes,bump,level,orient,hcol,lines
-//     <name>/rules.txt        ← dumped after training (see c50.h)
+//     <name>/rules.txt        ← dumped after training (see c45.h)
 #ifndef TETRIS_SESSION_H
 #define TETRIS_SESSION_H
 

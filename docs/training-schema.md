@@ -115,3 +115,49 @@ axis-aligned inductive bias — the real ceiling for imitation of the
 2-ply teacher — is untouched. This matches the earlier plateau finding
 (31–40% across every schema tried). Decision: default schema stays s0;
 s10/s11 remain selectable via `AITETRIS_SCHEMA` for the record.
+
+## Rotation-enumeration bug fix + two-tree target (MEASURED 2026-12-26)
+
+An external review caught a real bug: `rotationStates()` re-copied the
+spawn state on every loop iteration (`tetris::Game r = spawn;` inside
+the presses loop), so the enumeration collapsed to rotations {0,1}. Every
+consumer of it — gen_golden, gen_search, gen_dagger, probe_play, the
+bench oracle and the `--actor search` perfect player — never saw orient
+classes 2/3, and the pre-fix golden CSV contained orient ∈ {0,1} only.
+Fixed by accumulating the rotation across iterations. Golden regenerated:
+100,090 rows, orient distribution 40071/36082/10407+13530 (all four
+classes).
+
+Two-tree target (user directive: split the joint 40-class OH label into
+two independent C4.5 trees, one per digit; `AITETRIS_TARGET=split`):
+
+| target | heldout agreement | insample |
+|---|---|---|
+| joint (pre-fix data)  | 40.42% | 75.51% |
+| split (pre-fix data)  | 33.49% | 66.79% |
+| joint (fixed data)    | 43.28% | 75.46% |
+| split (fixed data)    | 30.07% | 66.31% |
+
+The split loses on both axes, before and after the enumeration fix: the
+joint tree exploits orient↔hcol correlation (e.g. a vertical I only fits
+at particular hcol), which two independent trees cannot express.
+Decision: joint stays the default; split remains selectable for the
+record. The rotation fix itself is a strict improvement (heldout +2.9
+points, bench tree 37.0 -> 41.2 pieces/game).
+
+## Pruning sweep on fixed data (MEASURED 2026-12-26)
+
+External review suggested the plateau was under-pruning (trainer defaults
+are -c 25 -m 2). Swept via AITETRIS_C45_OPTS on the fixed golden CSV
+(joint target, splithalf heldout / insample):
+
+| C45_OPTS | heldout | insample |
+|---|---|---|
+| default (-c 25 -m 2) | 43.28% | 75.46% |
+| -c 10 -m 10 | 40.18% | 49.71% |
+| -c 5 -m 25 | 34.15% | 39.13% |
+| -c 25 -m 50 | 28.73% | 32.60% |
+
+Stronger pruning hurts monotonically: heldout tracks insample, i.e. the
+model is not overfitting in the classic sense — it is underfitting the
+teacher's argmax function. Default pruning stays.

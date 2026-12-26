@@ -10,9 +10,9 @@
 //   collect-tree <session> <games> <out.csv> [seed]
 //       Play games with the trained tree as actor; same row format.
 //   splithalf <in.csv> <opts...>
-//       Shuffle rows, split 50/50, train C4.5 on half A (via trainC50),
+//       Shuffle rows, split 50/50, train C4.5 on half A (via trainC45),
 //       evaluate the trained predictor on half B; report agreement.
-#include "c50.h"
+#include "c45.h"
 #include "feature_rows.h"
 #include "game.h"
 #include "placement.h"
@@ -33,79 +33,9 @@
 namespace
 {
 
-int g_teacherPly = 2;
 
-double placementValue(const tetris::Game& game, Placement p,
-                      int linesAtStart)
-{
-  tetris::Game sim = game;
-  int sSpawns = 0;
-  sim.onSpawn = [&sSpawns](const tetris::Game&) { sSpawns++; };
-  sim.onLock = nullptr;
-  for (int i = 0; i < p.presses; i++)
-    if (!sim.rotateCW())
-      break;
-  moveToCol(sim, p.col);
-  dropOne(sim, sSpawns);
-  if (sim.isGameOver())
-    return -1.0e9;
-  const double s1 = scoreBoard(sim, linesAtStart);
-  if (g_teacherPly <= 1)
-    return s1;
 
-  double best2 = -std::numeric_limits<double>::infinity();
-  for (const auto& nst : rotationStates(sim))
-  {
-    for (int ncol : reachableCols(nst.second))
-    {
-      tetris::Game sim2 = nst.second;
-      int nSpawns = 0;
-      sim2.onSpawn = [&nSpawns](const tetris::Game&) { nSpawns++; };
-      sim2.onLock = nullptr;
-      moveToCol(sim2, ncol);
-      dropOne(sim2, nSpawns);
-      if (sim2.isGameOver())
-        continue;
-      const double s2 = scoreBoard(sim2, linesAtStart);
-      if (s2 > best2)
-        best2 = s2;
-    }
-  }
-  if (best2 == -std::numeric_limits<double>::infinity())
-    return -1.0e9;
-  return s1 + best2;
-}
 
-Placement chooseBestTeacher(const tetris::Game& game, int linesAtStart,
-                            TieBreaker& tb)
-{
-  double bestScore = -std::numeric_limits<double>::infinity();
-  int tieCount = 0;
-  Placement best{0, game.currentCol()};
-  for (const auto& st : rotationStates(game))
-  {
-    for (int col : reachableCols(st.second))
-    {
-      const double s =
-          placementValue(game, Placement{st.first, col}, linesAtStart);
-      if (tb.better(s, bestScore, tieCount))
-      {
-        bestScore = s;
-        best = Placement{st.first, col};
-      }
-    }
-  }
-  return best;
-}
-
-int rotationAfterPresses(const tetris::Game& game, int presses)
-{
-  tetris::Game tmp = game;
-  for (int i = 0; i < presses; i++)
-    if (!tmp.rotateCW())
-      break;
-  return tmp.currentRotation();
-}
 
 // Play one game with `actor` deciding placements; append teacher-labeled
 // rows to out.csv. actor=0: teacher decides; actor=1: tree decides.
@@ -113,12 +43,12 @@ void collectGames(const std::string& sessionName, int games,
                   const std::string& outPath, unsigned seedBase,
                   bool teacherActor)
 {
-  tetris::C50Tools tools;
+  tetris::C45Tools tools;
   std::string toolsErr;
   std::unique_ptr<tetris::Predictor> predictor;
   if (!teacherActor)
   {
-    if (!tetris::findC50Tools(tools, toolsErr))
+    if (!tetris::findC45Tools(tools, toolsErr))
     {
       std::fprintf(stderr, "collect: %s\n", toolsErr.c_str());
       return;
@@ -323,15 +253,15 @@ int main(int argc, char** argv)
     // Train on A into a temp session dir.
     tetris::ensureSession("learn_exp");
     const std::string dir = tetris::sessionDir("learn_exp");
-    tetris::C50Tools tools;
+    tetris::C45Tools tools;
     std::string toolsErr;
-    if (!tetris::findC50Tools(tools, toolsErr))
+    if (!tetris::findC45Tools(tools, toolsErr))
     {
       std::fprintf(stderr, "splithalf: %s\n", toolsErr.c_str());
       return 2;
     }
     const tetris::TrainResult tr =
-        tetris::trainC50(tools, A, dir, "model");
+        tetris::trainC45(tools, A, dir, "model");
     if (!tr.ok)
     {
       std::fprintf(stderr, "splithalf: training failed: %s\n", tr.err.c_str());

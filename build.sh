@@ -16,7 +16,7 @@ fi
 mkdir -p build
 g++ -std=c++17 -O2 -Wall -Wextra "${INCLUDES[@]}" \
   src/main.cpp src/game.cpp src/score_history.cpp src/feature_rows.cpp \
-  src/session.cpp src/runlog.cpp src/c50.cpp \
+  src/session.cpp src/runlog.cpp src/c45.cpp \
   src/c45_model.cpp src/ui.cpp \
   "${LIBS[@]}" -o build/aitetris
 echo "built build/aitetris"
@@ -38,7 +38,7 @@ echo "built build/gen_search"
 # Headless autoplay evaluation harness (fixed-seed benchmark; no ncurses).
 g++ -std=c++17 -O2 -Wall -Wextra -I src \
   tools/bench_autoplay.cpp src/game.cpp src/feature_rows.cpp src/session.cpp \
-  src/c50.cpp src/c45_model.cpp src/runlog.cpp \
+  src/c45.cpp src/c45_model.cpp src/runlog.cpp \
   -o build/bench_autoplay
 echo "built build/bench_autoplay"
 
@@ -46,7 +46,7 @@ echo "built build/bench_autoplay"
 for tool in learnability synth_control probe_play gen_dagger; do
   g++ -std=c++17 -O2 -Wall -Wextra -I src -I tools \
     tools/$tool.cpp src/game.cpp src/feature_rows.cpp src/session.cpp \
-    src/c50.cpp src/c45_model.cpp src/runlog.cpp \
+    src/c45.cpp src/c45_model.cpp src/runlog.cpp \
     -o build/$tool
   echo "built build/$tool"
 done

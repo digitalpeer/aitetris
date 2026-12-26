@@ -1,5 +1,5 @@
 // main.cpp — command-line entry point and mode dispatch.
-#include "c50.h"
+#include "c45.h"
 #include "feature_rows.h"
 #include "game.h"
 #include "runlog.h"
@@ -104,7 +104,8 @@ void usage()
       << "usage: aitetris [menu]\n"
       << "       aitetris play [start-level 0-" << tetris::kMaxStartLevel << "]\n"
       << "       aitetris train [--session NAME] [start-level]\n"
-      << "       aitetris autoplay [--session NAME] [-v] [--seed N] [start-level]\n"
+      << "       aitetris autoplay [--session NAME] [-v] [--seed N] "
+      << "[--actor tree|search] [start-level]\n"
       << "       aitetris session new|use|list|delete|retrain ...\n";
 }
 
@@ -148,14 +149,27 @@ int main(int argc, char** argv)
   }
   if (argc >= 2 && std::strcmp(argv[1], "autoplay") == 0)
   {
-    std::string session = resolveSession(argc, argv, 2);
-    requireTrainingRows(session);
+    bool searchActor = false;
     bool verbose = false;
     int startLevel = 0;
     unsigned seed = 0;
     bool haveSeed = false;
     for (int i = 2; i < argc; i++)
     {
+      if (std::strcmp(argv[i], "--actor") == 0 && i + 1 < argc)
+      {
+        const std::string a = argv[++i];
+        if (a == "search")
+          searchActor = true;
+        else if (a == "tree")
+          searchActor = false;
+        else
+        {
+          std::cerr << "error: --actor must be 'tree' or 'search'\n";
+          return 1;
+        }
+        continue;
+      }
       if (std::strcmp(argv[i], "--session") == 0)
       {
         i++;
@@ -174,12 +188,18 @@ int main(int argc, char** argv)
       }
       startLevel = parseStartLevel(argv[i]);
     }
-    tetris::runlog("autoplay session=%s level=%d seed=%u verbose=%d",
+    // The search actor (built-in perfect player) needs no session/model.
+    std::string session =
+        searchActor ? std::string() : resolveSession(argc, argv, 2);
+    if (!searchActor)
+      requireTrainingRows(session);
+    tetris::runlog("autoplay session=%s level=%d seed=%u verbose=%d "
+                   "actor=%s",
                    session.c_str(), startLevel, haveSeed ? seed : 0u,
-                   verbose ? 1 : 0);
+                   verbose ? 1 : 0, searchActor ? "search" : "tree");
     tetris::Game game = haveSeed ? tetris::Game(startLevel, seed)
                                  : tetris::Game(startLevel);
-    tetris::runAutoplayLoop(game, session, verbose);
+    tetris::runAutoplayLoop(game, session, verbose, searchActor);
     return 0;
   }
   if (argc >= 3 && std::strcmp(argv[1], "session") == 0)
@@ -254,15 +274,15 @@ int main(int argc, char** argv)
         return 1;
       }
       const auto rows = tetris::loadTrainingRows(name);
-      tetris::C50Tools tools;
+      tetris::C45Tools tools;
       std::string err;
-      if (!tetris::findC50Tools(tools, err))
+      if (!tetris::findC45Tools(tools, err))
       {
         std::cerr << "error: " << err << "\n";
         return 1;
       }
       const tetris::TrainResult res =
-          tetris::trainC50(tools, rows, tetris::sessionDir(name), "model");
+          tetris::trainC45(tools, rows, tetris::sessionDir(name), "model");
       std::cout << (res.ok ? "trained: " : "FAILED: ") << res.rowsIn
                 << " rows, " << res.casesUsed << " cases; log: " << res.logPath
                 << (res.ok ? "" : "; " + res.err) << "\n";

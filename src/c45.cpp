@@ -1,5 +1,5 @@
-// c50.cpp — see c50.h.
-#include "c50.h"
+// c45.cpp — see c45.h.
+#include "c45.h"
 
 #include "feature_rows.h"
 #include "runlog.h"
@@ -78,7 +78,7 @@ int featureValue(const std::string& attr, const FeatureRow& row)
     return row.heights[attr[1] - '0'];
   // Derived schema features (measured by scripts/schema_probe.sh). They
   // are computed from the raw row so any schema is just a list of names;
-  // training (trainC50) and inference (Predictor::valueFor) share this
+  // training (trainC45) and inference (Predictor::valueFor) share this
   // function, so the two can never drift apart.
   if (attr == "maxH")
   {
@@ -288,22 +288,48 @@ std::string findInPath(const std::string& name)
   return "";
 }
 
+// Two-tree target (2026-12-26 user directive: try splitting the OH label
+// into two narrower trees). AITETRIS_TARGET=split trains model_o (orient
+// digit) + model_h (hcol digit) from the SAME rows; the Predictor then
+// classifies each tree independently and concatenates the digits, so the
+// public 2-char OH class string (and every caller) is unchanged.
+bool splitTargetEnabled()
+{
+  const char* t = std::getenv("AITETRIS_TARGET");
+  return t != nullptr && std::string(t) == "split";
+}
+
+using ClassOf = std::string (*)(const FeatureRow&);
+
+std::string classOh(const FeatureRow& r)
+{
+  return ohClass(r);
+}
+std::string classOrient(const FeatureRow& r)
+{
+  return std::to_string(r.orient);
+}
+std::string classHcol(const FeatureRow& r)
+{
+  return std::to_string(r.hcol);
+}
+
 }  // namespace
 
-bool findC50Tools(C50Tools& tools, std::string& err)
+bool findC45Tools(C45Tools& tools, std::string& err)
 {
   std::vector<std::string> dirs;
   std::string ed = exeDir();
   if (!ed.empty())
   {
-    dirs.push_back(ed + "/c50/bin");
+    dirs.push_back(ed + "/c45/bin");
     // Repo layout: the R8 trainer is built from contrib source (not by
     // CMake); find it next to the source tree when running build/aitetris.
     dirs.push_back(ed + "/../contrib/c4.5r8/R8/Src");
   }
   const char* home = getenv("HOME");
   if (home != nullptr && home[0] != '\0')
-    dirs.push_back(std::string(home) + "/.aitetris/c50/bin");
+    dirs.push_back(std::string(home) + "/.aitetris/c45/bin");
 
   for (const auto& d : dirs)
   {
@@ -315,15 +341,16 @@ bool findC50Tools(C50Tools& tools, std::string& err)
   if (tools.c45trainer.empty())
   {
     err = "no C4.5 R8 trainer found (searched " + ed +
-          "/c50/bin, contrib/c4.5r8/R8/Src, $HOME/.aitetris/c50/bin, "
+          "/c45/bin, contrib/c4.5r8/R8/Src, $HOME/.aitetris/c45/bin, "
           "$PATH); build contrib/c4.5r8/R8/Src/c4.5.";
     return false;
   }
   return true;
 }
 
-TrainResult trainC50(const C50Tools& tools, const std::vector<FeatureRow>& rows,
-                     const std::string& dir, const std::string& stem)
+TrainResult trainOneModel(const C45Tools& tools, const std::vector<FeatureRow>& rows,
+                          const std::string& dir, const std::string& stem,
+                          ClassOf classOf)
 {
   TrainResult res;
   res.rowsIn = static_cast<int>(rows.size());
@@ -347,7 +374,8 @@ TrainResult trainC50(const C50Tools& tools, const std::vector<FeatureRow>& rows,
 
   // 2) Class values: distinct OH strings, sorted.
   std::vector<std::string> classes;
-  for (size_t i : idx) classes.push_back(ohClass(rows[i]));
+  for (size_t i : idx)
+    classes.push_back(classOf(rows[i]));
   std::sort(classes.begin(), classes.end());
   classes.erase(std::unique(classes.begin(), classes.end()), classes.end());
   if (classes.size() < 2)
@@ -437,7 +465,7 @@ TrainResult trainC50(const C50Tools& tools, const std::vector<FeatureRow>& rows,
         if (c) data << ',';
         data << featureValue(cols[c], row);
       }
-      data << ',' << ohClass(row) << '\n';
+      data << ',' << classOf(row) << '\n';
     }
     writeFile(dataPath, data.str());
   }
@@ -482,6 +510,26 @@ TrainResult trainC50(const C50Tools& tools, const std::vector<FeatureRow>& rows,
   {
     res.err = res.trainer + " exit " + std::to_string(status) + " (see " + logPath + ")";
   }
+  return res;
+}
+
+TrainResult trainC45(const C45Tools& tools, const std::vector<FeatureRow>& rows,
+                     const std::string& dir, const std::string& stem)
+{
+  if (!splitTargetEnabled())
+    return trainOneModel(tools, rows, dir, stem, classOh);
+
+  // Split target: two narrower trees from the same rows (user directive
+  // 2026-12-26). Both models see identical feature columns; only the
+  // class string differs (orient digit vs hcol digit).
+  TrainResult ro = trainOneModel(tools, rows, dir, stem + "_o", classOrient);
+  TrainResult rh = trainOneModel(tools, rows, dir, stem + "_h", classHcol);
+  TrainResult res = ro;
+  res.ok = ro.ok && rh.ok;
+  res.trainer = "c4.5r8-split";
+  res.err = ro.err.empty() ? rh.err : (ro.err.empty() ? rh.err : ro.err + " | " + rh.err);
+  res.logPath = rh.logPath.empty() ? ro.logPath : rh.logPath;
+  runlog("target 'split': two trees %s_o / %s_h", stem.c_str(), stem.c_str());
   return res;
 }
 
@@ -543,14 +591,18 @@ std::string Predictor::valueFor(const std::string& attr, const FeatureRow& row) 
   return std::to_string(v);
 }
 
-Predictor::Predictor(const C50Tools&, const std::string& dir, const std::string& stem)
+Predictor::Predictor(const C45Tools&, const std::string& dir, const std::string& stem)
 {
   // Attribute names come from the generated .names file (single source
   // of truth): skip comment lines, then the first content line is the
   // class-value list, the rest are "name: values" attribute lines.
   // Discrete value lists are kept for out-of-domain clamping (valueFor).
+  // Split target: the orient tree's .names supplies the attribute list
+  // (identical schema for both trees); the hcol tree is loaded alongside.
+  split_ = splitTargetEnabled();
+  const std::string stemO = split_ ? stem + "_o" : stem;
   {
-    std::ifstream in(dir + "/" + stem + ".names");
+    std::ifstream in(dir + "/" + stemO + ".names");
     std::string line;
     bool first = true;
     while (std::getline(in, line))
@@ -595,8 +647,10 @@ Predictor::Predictor(const C50Tools&, const std::string& dir, const std::string&
   }
   if (attrs_.empty()) return;
 
-  if (!c45_.load(dir, stem))
+  if (!c45_.load(dir, stemO))
     markDead("c4.5 model load failed");
+  if (split_ && !c45h_.load(dir, stem + "_h"))
+    markDead("c4.5 hcol model load failed");
 }
 
 Predictor::~Predictor() = default;
@@ -622,6 +676,14 @@ std::string Predictor::classify(const FeatureRow& row)
       return "";
     }
     vals.push_back(std::move(v));
+  }
+  if (split_)
+  {
+    const std::string o = c45_.classify(vals);
+    const std::string h = c45h_.classify(vals);
+    if (o.empty() || h.empty())
+      return "";
+    return o + h;
   }
   return c45_.classify(vals);
 }

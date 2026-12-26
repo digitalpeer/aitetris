@@ -1,4 +1,4 @@
-// c50.h — C4.5 training subprocess + classification (SPEC §5).
+// c45.h — C4.5 training subprocess + classification (SPEC §5).
 //
 // Training: feature rows -> <stem>.data + <stem>.names -> native C4.5
 // R8 trainer (contrib/c4.5r8) -> <stem>.tree. The R8 trainer has NO
@@ -14,8 +14,8 @@
 // Out-of-domain discrete values are clamped to the model's declared
 // domain before classification (an undeclared value would make the
 // vendored classifier Error() -> exit() after 10 errors).
-#ifndef TETRIS_C50_H
-#define TETRIS_C50_H
+#ifndef TETRIS_C45_H
+#define TETRIS_C45_H
 
 #include <map>
 #include <ostream>
@@ -29,15 +29,15 @@ namespace tetris
 
 struct FeatureRow;
 
-struct C50Tools
+struct C45Tools
 {
   std::string c45trainer;  // native C4.5 R8 trainer (uncapped)
 };
 
 // Locate the R8 trainer binary. REQUIRED for training: search order is
 // the repo's contrib/c4.5r8/R8/Src (next to the source tree), then
-// $HOME/.aitetris/c50/bin, then $PATH. Returns false + err when absent.
-bool findC50Tools(C50Tools& tools, std::string& err);
+// $HOME/.aitetris/c45/bin, then $PATH. Returns false + err when absent.
+bool findC45Tools(C45Tools& tools, std::string& err);
 
 struct TrainResult
 {
@@ -53,7 +53,7 @@ struct TrainResult
 // captures its output to <dir>/<stem>.train.log and copies it to
 // <dir>/rules.txt (the SPEC's report-based dump needs xval; for a
 // single model the training log IS the human-readable rule dump).
-TrainResult trainC50(const C50Tools& tools, const std::vector<FeatureRow>& rows,
+TrainResult trainC45(const C45Tools& tools, const std::vector<FeatureRow>& rows,
                      const std::string& dir, const std::string& stem);
 
 // Print the human-readable rule dump (rules.txt contents) to out.
@@ -68,14 +68,14 @@ std::string majorityClass(const std::vector<FeatureRow>& rows);
 class Predictor
 {
  public:
-  Predictor(const C50Tools& tools, const std::string& dir, const std::string& stem);
+  Predictor(const C45Tools& tools, const std::string& dir, const std::string& stem);
   ~Predictor();
   Predictor(const Predictor&) = delete;
   Predictor& operator=(const Predictor&) = delete;
 
   bool alive() const
   {
-    return c45_.loaded();
+    return c45_.loaded() && (!split_ || c45h_.loaded());
   }
 
   // Classify one row -> OH class string ("00".."39"); "" on failure.
@@ -88,8 +88,12 @@ class Predictor
   std::vector<std::string> attrs_;  // attribute names, .names order
   std::map<std::string, std::vector<int>> domains_;  // declared values
   C45Model c45_;                    // C4.5 R8 binary-tree backend
+  // Split target (AITETRIS_TARGET=split): a second tree for the hcol
+  // digit; classify() concatenates the two 1-char predictions.
+  C45Model c45h_;
+  bool split_ = false;
 };
 
 }  // namespace tetris
 
-#endif  // TETRIS_C50_H
+#endif  // TETRIS_C45_H

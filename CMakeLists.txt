@@ -49,7 +49,7 @@ add_library(tetris_core STATIC
   src/feature_rows.cpp
   src/session.cpp
   src/runlog.cpp
-  src/c50.cpp
+  src/c45.cpp
  
   src/c45_model.cpp)
 target_include_directories(tetris_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -68,7 +68,7 @@ target_link_libraries(gen_golden PRIVATE tetris_core)
 
 # Headless search-based labeler (1-piece lookahead -> session CSV) and
 # the autoplay evaluation harness (fixed-seed benchmark). Pure logic, no
-# ncurses, but both link tetris_core for game/session/c50/runlog.
+# ncurses, but both link tetris_core for game/session/c45/runlog.
 add_executable(gen_search tools/gen_search.cpp)
 target_link_libraries(gen_search PRIVATE tetris_core)
 
@@ -101,9 +101,9 @@ add_executable(test_session tests/test_session.cpp)
 target_link_libraries(test_session PRIVATE tetris_core Catch2::Catch2WithMain)
 add_test(NAME test_session COMMAND test_session)
 
-add_executable(test_c50 tests/test_c50.cpp)
-target_link_libraries(test_c50 PRIVATE tetris_core Catch2::Catch2WithMain)
-add_test(NAME test_c50 COMMAND test_c50)
+add_executable(test_c45 tests/test_c45.cpp)
+target_link_libraries(test_c45 PRIVATE tetris_core Catch2::Catch2WithMain)
+add_test(NAME test_c45 COMMAND test_c45)
 
 add_executable(test_c45_model tests/test_c45_model.cpp)
 target_link_libraries(test_c45_model PRIVATE tetris_core Catch2::Catch2WithMain)

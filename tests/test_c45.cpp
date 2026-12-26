@@ -1,10 +1,10 @@
-// test_c50.cpp — R8 training wrapper + predictor (Catch2).
+// test_c45.cpp — R8 training wrapper + predictor (Catch2).
 //
 // Tests that need the trainer binary SKIP when it is not found
-// (findC50Tools searches <exe>/c50/bin, contrib/c4.5r8/R8/Src,
-// ~/.aitetris/c50/bin, $PATH). The C5.0 demo trainer and its env-var
+// (findC45Tools searches <exe>/c45/bin, contrib/c4.5r8/R8/Src,
+// ~/.aitetris/c45/bin, $PATH). The C5.0 demo trainer and its env-var
 // selection were removed 2026-12-26; see docs/TODO.md history.
-#include "c50.h"
+#include "c45.h"
 #include "feature_rows.h"
 #include "game.h"
 
@@ -71,16 +71,16 @@ TEST_CASE("majorityClass")
 }
 
 
-TEST_CASE("trainC50 R8 trainer uses every row (no cap)")
+TEST_CASE("trainC45 R8 trainer uses every row (no cap)")
 {
-  tetris::C50Tools tools;
+  tetris::C45Tools tools;
   std::string err;
-  if (!tetris::findC50Tools(tools, err))
+  if (!tetris::findC45Tools(tools, err))
     SKIP("no trainer found: " + err);
   if (tools.c45trainer.empty())
     SKIP("c4.5 R8 trainer not found");
 
-  std::string dir = freshDir("/tmp/aitetris-test-c50-r8");
+  std::string dir = freshDir("/tmp/aitetris-test-c45-r8");
   std::vector<tetris::FeatureRow> rows;
   for (int i = 0; i < 500; i++)
   {
@@ -91,7 +91,7 @@ TEST_CASE("trainC50 R8 trainer uses every row (no cap)")
     rows.push_back(row);
   }
 
-  auto res = tetris::trainC50(tools, rows, dir, "model");
+  auto res = tetris::trainC45(tools, rows, dir, "model");
   REQUIRE(res.ok);
   REQUIRE(res.trainer == "c4.5r8");
   REQUIRE(res.rowsIn == 500);
@@ -132,17 +132,17 @@ TEST_CASE("trainC50 R8 trainer uses every row (no cap)")
 
 TEST_CASE("Predictor round-trips classes (default backend: in-process)")
 {
-  tetris::C50Tools tools;
+  tetris::C45Tools tools;
   std::string err;
-  if (!tetris::findC50Tools(tools, err))
+  if (!tetris::findC45Tools(tools, err))
     SKIP("no trainer found: " + err);
 
-  std::string dir = freshDir("/tmp/aitetris-test-c50-predict");
+  std::string dir = freshDir("/tmp/aitetris-test-c45-predict");
   std::vector<tetris::FeatureRow> rows;
   for (int i = 0; i < 200; i++)
     rows.push_back(makeRow(i % 7, i % 4, i % 10));
 
-  auto res = tetris::trainC50(tools, rows, dir, "model");
+  auto res = tetris::trainC45(tools, rows, dir, "model");
   REQUIRE(res.ok);
 
   tetris::Predictor pred(tools, dir, "model");
@@ -173,14 +173,14 @@ TEST_CASE("Predictor round-trips classes (default backend: in-process)")
 
 TEST_CASE("h columns are declared continuous and the model still trains")
 {
-  tetris::C50Tools tools;
+  tetris::C45Tools tools;
   std::string err;
-  if (!tetris::findC50Tools(tools, err))
+  if (!tetris::findC45Tools(tools, err))
     SKIP("no trainer found: " + err);
   if (tools.c45trainer.empty())
     SKIP("c4.5 R8 trainer not found");
 
-  std::string dir = freshDir("/tmp/aitetris-test-c50-ordered");
+  std::string dir = freshDir("/tmp/aitetris-test-c45-ordered");
   std::vector<tetris::FeatureRow> rows;
   for (int i = 0; i < 200; i++)
   {
@@ -191,7 +191,7 @@ TEST_CASE("h columns are declared continuous and the model still trains")
     rows.push_back(row);
   }
 
-  auto res = tetris::trainC50(tools, rows, dir, "model");
+  auto res = tetris::trainC45(tools, rows, dir, "model");
   REQUIRE(res.ok);
 
   // The .names file declares the height columns "continuous" (R8's
@@ -218,12 +218,12 @@ TEST_CASE("h columns are declared continuous and the model still trains")
 
 TEST_CASE("Predictor with a missing model is inert")
 {
-  tetris::C50Tools tools;
+  tetris::C45Tools tools;
   std::string err;
-  if (!tetris::findC50Tools(tools, err))
+  if (!tetris::findC45Tools(tools, err))
     SKIP("no trainer found: " + err);
 
-  tetris::Predictor pred(tools, "/tmp/aitetris-test-c50-nonexistent", "model");
+  tetris::Predictor pred(tools, "/tmp/aitetris-test-c45-nonexistent", "model");
   REQUIRE_FALSE(pred.alive());
   REQUIRE(pred.classify(tetris::FeatureRow{}).empty());
 }

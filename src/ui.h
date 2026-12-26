@@ -21,10 +21,12 @@ void runShell();
 // feature+label row to sessions/<name>/training.csv (SPEC §6).
 void runTrainLoop(Game& game, const std::string& sessionName);
 
-// Autoplay: batch-train C5.0 from the session CSV, then drive the game
+// Autoplay: batch-train C4.5 from the session CSV, then drive the game
 // autonomously. verbose (-v) dumps the rule set before play starts.
+// searchActor=true selects the built-in perfect player (2-ply search
+// over all placements) instead of the decision tree.
 void runAutoplayLoop(Game& game, const std::string& sessionName,
-                     bool verbose);
+                     bool verbose, bool searchActor = false);
 
 }  // namespace tetris
 
