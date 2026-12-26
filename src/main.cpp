@@ -8,6 +8,7 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <iostream>
 #include <string>
 
@@ -54,6 +55,29 @@ std::string resolveSession(int argc, char** argv, int from)
     std::exit(1);
   }
   return name;
+}
+
+// Autoplay needs a session that actually carries training data. A missing
+// or empty session would otherwise run with a null predictor and silently
+// drop every piece at spawn (user report 2026-12-26); error out instead.
+// Train mode deliberately keeps accepting new names (that is how sessions
+// are created), so this guard is autoplay-only.
+void requireTrainingRows(const std::string& name)
+{
+  std::ifstream in(tetris::trainingCsvPath(name), std::ios::binary);
+  if (!in)
+  {
+    std::cerr << "error: session '" << name
+              << "' does not exist; see 'session list' or create it with"
+              << " 'train --session " << name << "'\n";
+    std::exit(1);
+  }
+  in.seekg(0, std::ios::end);
+  if (in.tellg() == 0)
+  {
+    std::cerr << "error: session '" << name << "' has no training rows\n";
+    std::exit(1);
+  }
 }
 
 // First non-flag argument (the --session value and its flag are skipped);
@@ -125,6 +149,7 @@ int main(int argc, char** argv)
   if (argc >= 2 && std::strcmp(argv[1], "autoplay") == 0)
   {
     std::string session = resolveSession(argc, argv, 2);
+    requireTrainingRows(session);
     bool verbose = false;
     int startLevel = 0;
     unsigned seed = 0;
