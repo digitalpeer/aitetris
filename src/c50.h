@@ -5,11 +5,14 @@
 // uniformly sampled down (fixed seed, reproducible) when larger. Constant-
 // valued feature columns are dropped: C5.0 rejects single-valued attributes.
 //
-// Classification (user decision 2026-12-25): IN-PROCESS by default —
+// Classification: IN-PROCESS by default —
 // the vendored RuleQuest sample source (src/thirdparty/rulequest/) is
 // linked directly and InProcModel walks the trees in-process, because
 // the `predict` binary segfaulted under some gameplay inputs. The legacy
 // pty-driven `predict` path remains behind AITETRIS_C50_BACKEND=pty.
+// AITETRIS_C50_BACKEND=c45 selects the native C4.5 R8 tree reader
+// (c45_model) instead — for models trained by contrib/c4.5r8 (uncapped),
+// whose binary .tree format the C5.0 engine cannot read.
 // Out-of-domain discrete values are clamped to the model's declared
 // domain before classification (an undeclared value would make the
 // vendored classifier Error() -> exit() after 10 errors).
@@ -21,6 +24,7 @@
 #include <string>
 #include <vector>
 
+#include "c45_model.h"
 #include "c50_inproc.h"
 
 namespace tetris
@@ -84,7 +88,8 @@ class Predictor
 
   bool alive() const
   {
-    return usePty_ ? pid_ > 0 : inproc_.loaded();
+    return usePty_ ? pid_ > 0
+                   : (useC45_ ? c45_.loaded() : inproc_.loaded());
   }
 
   // True when the legacy pty-driven `predict` backend is active
@@ -92,6 +97,13 @@ class Predictor
   bool usingPty() const
   {
     return usePty_;
+  }
+
+  // True when the native C4.5 R8 tree reader is the backend
+  // (AITETRIS_C50_BACKEND=c45).
+  bool usingC45() const
+  {
+    return useC45_;
   }
 
   // Classify one row -> OH class string ("00".."39"); "" on failure.
@@ -106,7 +118,9 @@ class Predictor
   int master_ = -1;
   std::vector<std::string> attrs_;  // attribute names, .names order
   std::map<std::string, std::vector<int>> domains_;  // declared values
-  InProcModel inproc_;               // default backend
+  InProcModel inproc_;               // default in-process backend
+  C45Model c45_;                    // AITETRIS_C50_BACKEND=c45 backend
+  bool useC45_ = false;
   std::string buf_;                 // partial reads from the pty
 };
 

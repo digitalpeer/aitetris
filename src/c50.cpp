@@ -2,6 +2,7 @@
 #include "c50.h"
 
 #include "feature_rows.h"
+#include "runlog.h"
 
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -23,6 +24,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -61,9 +63,12 @@ constexpr int kFeatureColCount = 14;
 
 // Columns declared "continuous" in .names (schema: numeric, binned by
 // C5.0; only when they vary — constant columns are dropped entirely).
+// Derived schema features (maxH, sumH20, ...) are numeric like holes/bump.
 bool isContinuousCol(const std::string& name)
 {
-  return name == "holes" || name == "bump";
+  return name == "holes" || name == "bump" || name == "maxH" ||
+         name == "sumH20" || name == "meanH10" || name == "wells" ||
+         name == "wellDepth2" || name == "danger12";
 }
 
 // Columns declared "[ordered]" in .names: the h0..h9 column heights are
@@ -83,7 +88,72 @@ int featureValue(const std::string& attr, const FeatureRow& row)
   if (attr == "bump") return row.bump;
   if (attr.size() == 2 && attr[0] == 'h' && attr[1] >= '0' && attr[1] <= '9')
     return row.heights[attr[1] - '0'];
+  // Derived schema features (measured by scripts/schema_probe.sh). They
+  // are computed from the raw row so any schema is just a list of names;
+  // training (trainC50) and inference (Predictor::valueFor) share this
+  // function, so the two can never drift apart.
+  if (attr == "maxH")
+  {
+    int m = 0;
+    for (int i = 0; i < 10; i++)
+      if (row.heights[i] > m) m = row.heights[i];
+    return m;
+  }
+  if (attr == "sumH20" || attr == "meanH10")
+  {
+    int s = 0;
+    for (int i = 0; i < 10; i++) s += row.heights[i];
+    return attr == "sumH20" ? s / 20 : s / 10;
+  }
+  if (attr == "wells" || attr == "wellDepth2")
+  {
+    int wells = 0, wellDepth = 0;
+    for (int i = 0; i < 10; i++)
+    {
+      int l = (i == 0) ? row.heights[0] : row.heights[i - 1];
+      int r = (i == 9) ? row.heights[9] : row.heights[i + 1];
+      int nb = (l < r) ? l : r;
+      int d = nb - row.heights[i];
+      if (d > 0)
+      {
+        wells++;
+        if (d > wellDepth) wellDepth = d;
+      }
+    }
+    return attr == "wells" ? wells : wellDepth / 2;
+  }
+  if (attr == "danger12")
+  {
+    int n = 0;
+    for (int i = 0; i < 10; i++)
+      if (row.heights[i] >= 12) n++;
+    return n;
+  }
   return -1;
+}
+
+// Schema projection (scripts/schema_probe.sh measured repeat/ceiling per
+// candidate). The training CSV keeps every raw column, so the schema is
+// applied at training time: any past session can be re-trained under a
+// different schema without regenerating data. AITETRIS_SCHEMA selects;
+// unset = s0 (all 14 raw columns, the legacy behaviour).
+std::vector<std::string> schemaCols(const std::string& name)
+{
+  if (name == "s1")
+    return {"piece", "next", "holes", "bump"};
+  if (name == "s6")
+    return {"piece", "next", "holes", "bump", "maxH"};
+  if (name == "s7")
+    return {"piece", "next", "holes", "bump", "maxH", "sumH20"};
+  if (name == "s8")
+    return {"piece", "next", "holes", "bump", "maxH", "sumH20", "wells",
+            "wellDepth2"};
+  if (name == "s9")
+    return {"piece", "next", "holes", "bump", "maxH", "sumH20", "danger12",
+            "wellDepth2"};
+  std::vector<std::string> cols(kFeatureColNames,
+                                kFeatureColNames + kFeatureColCount);
+  return cols;
 }
 
 std::string trimSpace(const std::string& s)
@@ -230,14 +300,64 @@ TrainResult trainC50(const C50Tools& tools, const std::vector<FeatureRow>& rows,
     return res;
   }
 
-  // 1) Sample down to the demo cap (uniform, reproducible).
+  // 1) Sample down to the demo cap, stratified by (piece, orient class) so
+  // every label stratum is represented. Uniform sampling left coverage to
+  // chance (the golden dataset never exercised orient classes 2/3 of
+  // T/J/L). Reproducible: fixed seed, std::map's ordered strata.
   std::vector<size_t> idx(rows.size());
   for (size_t i = 0; i < idx.size(); i++) idx[i] = i;
   if (idx.size() > static_cast<size_t>(kC50MaxCases))
   {
+    std::map<std::pair<int, int>, std::vector<size_t>> strata;
+    for (size_t i : idx)
+      strata[std::make_pair(rows[i].piece, rows[i].orient)].push_back(i);
     std::mt19937 rng(kSampleSeed);
-    std::shuffle(idx.begin(), idx.end(), rng);
-    idx.resize(static_cast<size_t>(kC50MaxCases));
+    for (auto& kv : strata)
+      std::shuffle(kv.second.begin(), kv.second.end(), rng);
+    const size_t N = static_cast<size_t>(kC50MaxCases);
+    if (strata.size() > N)
+    {
+      // More strata than cases: full coverage impossible; uniform fallback.
+      runlog("strata %zu exceed cap %d: uniform sampling fallback",
+             strata.size(), kC50MaxCases);
+      std::shuffle(idx.begin(), idx.end(), rng);
+      idx.resize(N);
+    }
+    else
+    {
+      // >=1 case per stratum, then distribute the remainder proportionally
+      // to stratum size (largest-remainder; ties by stratum key order).
+      std::vector<std::pair<std::pair<int, int>, std::vector<size_t>>>
+          entries(strata.begin(), strata.end());
+      std::vector<size_t> alloc(entries.size(), 1);
+      std::vector<size_t> frac(entries.size(), 0);
+      const size_t R = N - entries.size();
+      const size_t total = rows.size();
+      size_t given = 0;
+      for (size_t s = 0; s < entries.size(); s++)
+      {
+        const size_t prod = R * entries[s].second.size();
+        alloc[s] += prod / total;
+        frac[s] = prod % total;
+        given += prod / total;
+      }
+      // Hand out the leftover (R - given) one-by-one, largest remainder
+      // first; stable_sort keeps stratum-key order for ties.
+      std::vector<size_t> order(entries.size());
+      for (size_t s = 0; s < order.size(); s++) order[s] = s;
+      std::stable_sort(order.begin(), order.end(),
+                       [&](size_t a, size_t b) { return frac[a] > frac[b]; });
+      const size_t leftover = R - given;
+      for (size_t k = 0; k < leftover; k++) alloc[order[k % order.size()]]++;
+      std::vector<size_t> sampled;
+      sampled.reserve(N);
+      for (size_t s = 0; s < entries.size(); s++)
+        for (size_t k = 0; k < alloc[s]; k++)
+          sampled.push_back(entries[s].second[k]);
+      runlog("stratified sample: %zu strata over %zu rows -> %zu cases",
+             entries.size(), rows.size(), sampled.size());
+      idx.swap(sampled);
+    }
   }
   res.casesUsed = static_cast<int>(idx.size());
 
@@ -253,18 +373,24 @@ TrainResult trainC50(const C50Tools& tools, const std::vector<FeatureRow>& rows,
   }
 
   // 3) Column inclusion: C5.0 rejects single-valued attributes, so only
-  //    columns with >= 2 distinct values are declared/serialized.
+  //    columns with >= 2 distinct values are declared/serialized. The
+  //    column list comes from the selected schema (AITETRIS_SCHEMA).
+  const char* schemaEnv = std::getenv("AITETRIS_SCHEMA");
+  const std::string schemaName = schemaEnv ? schemaEnv : "s0";
+  const std::vector<std::string> schemaAll = schemaCols(schemaName);
+  runlog("schema '%s': %zu candidate columns",
+         schemaName.c_str(), schemaAll.size());
   std::vector<std::string> cols;
   std::vector<std::vector<int>> colValues;
-  for (int c = 0; c < kFeatureColCount; c++)
+  for (const std::string& cname : schemaAll)
   {
     std::vector<int> vals;
-    for (size_t i : idx) vals.push_back(featureValue(kFeatureColNames[c], rows[i]));
+    for (size_t i : idx) vals.push_back(featureValue(cname, rows[i]));
     std::sort(vals.begin(), vals.end());
     vals.erase(std::unique(vals.begin(), vals.end()), vals.end());
     if (vals.size() >= 2)
     {
-      cols.push_back(kFeatureColNames[c]);
+      cols.push_back(cname);
       colValues.push_back(vals);
     }
   }
@@ -332,11 +458,28 @@ TrainResult trainC50(const C50Tools& tools, const std::vector<FeatureRow>& rows,
   }
 
   std::string captured;
-  char* argv[] = {const_cast<char*>("c5.0demo"),
-                  const_cast<char*>("-f"),
-                  const_cast<char*>(stem.c_str()),
-                  nullptr};
-  int status = runCaptured(tools.c50demo, argv, dir, captured);
+  // Trainer options come from AITETRIS_C50_OPTS (space-separated, e.g.
+  // "-g" disables global tree pruning, "-b -t 10" boosts). Empty = the
+  // demo's defaults (pruned tree — measured 40% in-sample error on the
+  // 400-case cap; see docs/TODO.md).
+  std::vector<std::string> extraOpts;
+  if (const char* opts = std::getenv("AITETRIS_C50_OPTS"))
+  {
+    std::istringstream ss(opts);
+    std::string o;
+    while (ss >> o)
+      extraOpts.push_back(o);
+  }
+  std::vector<char*> argvVec;
+  argvVec.push_back(const_cast<char*>("c5.0demo"));
+  argvVec.push_back(const_cast<char*>("-f"));
+  argvVec.push_back(const_cast<char*>(stem.c_str()));
+  for (auto& o : extraOpts)
+    argvVec.push_back(const_cast<char*>(o.c_str()));
+  argvVec.push_back(nullptr);
+  int status = runCaptured(tools.c50demo, argvVec.data(), dir, captured);
+  runlog("trainer opts: [%s]", getenv("AITETRIS_C50_OPTS")
+                                   ? getenv("AITETRIS_C50_OPTS") : "");
 
   std::string logPath = dir + "/" + stem + ".train.log";
   writeFile(logPath, captured);
@@ -438,6 +581,13 @@ Predictor::Predictor(const C50Tools& tools, const std::string& dir, const std::s
       if (colon == std::string::npos) continue;
       std::string name = trimSpace(t.substr(0, colon));
       std::string rest = trimSpace(t.substr(colon + 1));
+      // C4.5's GetNames terminates every .names line with '.', so a
+      // continuous column reads as "continuous." — strip the terminator
+      // before classifying the rest (value lists are unaffected: their
+      // tokens are integers, and a trailing '.' on the last token would
+      // otherwise parse via atoi anyway).
+      if (!rest.empty() && rest.back() == '.')
+        rest.pop_back();
       attrs_.push_back(name);
       // Rest is "continuous" or a comma-separated value list, optionally
       // prefixed "[ordered] " (ordinal columns; see isOrderedCol).
@@ -462,9 +612,19 @@ Predictor::Predictor(const C50Tools& tools, const std::string& dir, const std::s
 
   // Backend selection (user decision 2026-12-25): in-process classification
   // is the default; AITETRIS_C50_BACKEND=pty restores the legacy
-  // pty-driven `predict` subprocess path.
+  // pty-driven `predict` subprocess path; AITETRIS_C50_BACKEND=c45
+  // selects the native C4.5 R8 tree reader (c45_model) for models
+  // trained by contrib/c4.5r8 (uncapped training).
   const char* be = getenv("AITETRIS_C50_BACKEND");
   usePty_ = (be != nullptr && std::string(be) == "pty");
+  useC45_ = (be != nullptr && std::string(be) == "c45");
+
+  if (useC45_)
+  {
+    if (!c45_.load(dir, stem))
+      markDead("c4.5 model load failed");
+    return;
+  }
 
   if (!usePty_)
   {
@@ -530,7 +690,8 @@ void Predictor::markDead(const char* why)
     std::fprintf(stderr, "predictor: dead (%s)\n", why);
   if (!usePty_)
   {
-    inproc_.release();  // idempotent; inert from here on
+    if (useC45_) c45_.release();
+    else inproc_.release();  // idempotent; inert from here on
     return;
   }
   if (pid_ > 0)
@@ -550,7 +711,11 @@ std::string Predictor::classify(const FeatureRow& row)
   if (!usePty_)
   {
     // In-process backend: build the case line in .names attribute order.
-    if (!inproc_.loaded()) return "";
+    if (useC45_) 
+    {
+      if (!c45_.loaded()) return "";
+    }
+    else if (!inproc_.loaded()) return "";
     std::vector<std::string> vals;
     vals.reserve(attrs_.size());
     for (const auto& a : attrs_)
@@ -563,7 +728,7 @@ std::string Predictor::classify(const FeatureRow& row)
       }
       vals.push_back(std::move(v));
     }
-    return inproc_.classify(vals);
+    return useC45_ ? c45_.classify(vals) : inproc_.classify(vals);
   }
 
   if (pid_ <= 0 || master_ < 0) return "";
