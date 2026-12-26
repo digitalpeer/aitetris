@@ -62,6 +62,7 @@ int main(int argc, char** argv)
   bool oracle = false;
   bool accuracy = false;
   bool searchActor = false;
+  bool evalActor = false;
   for (int i = 1; i < argc; i++)
   {
     if (std::strcmp(argv[i], "--session") == 0 && i + 1 < argc)
@@ -83,12 +84,24 @@ int main(int argc, char** argv)
     {
       const std::string a = argv[++i];
       if (a == "search")
+      {
         searchActor = true;
-      else if (a == "tree")
+        evalActor = false;
+      }
+      else if (a == "evaltree")
+      {
+        evalActor = true;
         searchActor = false;
+      }
+      else if (a == "tree")
+      {
+        searchActor = false;
+        evalActor = false;
+      }
       else
       {
-        std::fprintf(stderr, "bench_autoplay: --actor must be tree|search\n");
+        std::fprintf(stderr,
+                     "bench_autoplay: --actor must be tree|search|evaltree\n");
         return 1;
       }
     }
@@ -379,7 +392,57 @@ int main(int argc, char** argv)
       tetris::FeatureRow row;
       tetris::extractSpawnFeatures(gm, row);
       std::string cls;
-      if (searchActor)
+      if (evalActor)
+      {
+        // Evaluator-tree actor (feedback §2): enumerate every legal
+        // placement, simulate the lock, score the RESULTING board with
+        // the tree (board -> decile grade), and play the best grade.
+        int bestGrade = -1;
+        int tieCount = 0;
+        Placement best{0, gm.currentCol()};
+        for (const auto& st : rotationStates(gm))
+        {
+          for (int col : reachableCols(st.second))
+          {
+            tetris::Game sim = st.second;
+            int simSpawns = 0;
+            sim.onSpawn = [&simSpawns](const tetris::Game&) { simSpawns++; };
+            sim.onLock = nullptr;
+            moveToCol(sim, col);
+            dropOne(sim, simSpawns);
+            if (sim.isGameOver())
+              continue;  // a placement that tops out is never chosen
+            tetris::FeatureRow erow;
+            tetris::extractSpawnFeatures(sim, erow);
+            erow.piece = 0;  // match the training rows' constant columns
+            erow.next = 0;
+            const std::string c =
+                predictor ? predictor->classify(erow) : std::string();
+            if (c.size() != 2 ||
+                !std::isdigit(static_cast<unsigned char>(c[0])) ||
+                !std::isdigit(static_cast<unsigned char>(c[1])))
+              continue;
+            const int grade = c[1] - '0';  // the orient digit is always 0
+            if (tb.better(static_cast<double>(grade),
+                          static_cast<double>(bestGrade), tieCount))
+            {
+              bestGrade = grade;
+              best = Placement{st.first, col};
+            }
+          }
+        }
+
+        if (bestGrade >= 0)
+        {
+          const int rot = rotationAfterPresses(gm, best.presses);
+          cls = std::to_string(tetris::orientClass(gm.currentPiece(), rot)) +
+                std::to_string(tetris::leftEdgeColumn(gm.currentPiece(),
+                                                      best.col, rot));
+        }
+
+        // else: cls stays "" -> invalid-prediction fallback below.
+      }
+      else if (searchActor)
       {
         // Built-in perfect player: exhaustive 2-ply search over every
         // legal placement, expressed in orient/hcol coordinates.

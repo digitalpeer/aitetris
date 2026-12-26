@@ -32,6 +32,7 @@ build_run() {
 }
 
 build_run game tests/test_game.cpp
+build_run mirror tests/test_mirror.cpp
 build_run score_history tests/test_score_history.cpp
 build_run session tests/test_session.cpp
 build_run c45 tests/test_c45.cpp

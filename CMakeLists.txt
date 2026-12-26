@@ -72,6 +72,12 @@ target_link_libraries(gen_golden PRIVATE tetris_core)
 add_executable(gen_search tools/gen_search.cpp)
 target_link_libraries(gen_search PRIVATE tetris_core)
 
+add_executable(gen_evaldata tools/gen_evaldata.cpp)
+target_link_libraries(gen_evaldata PRIVATE tetris_core)
+
+add_executable(mirror_augment tools/mirror_augment.cpp)
+target_link_libraries(mirror_augment PRIVATE tetris_core)
+
 add_executable(gen_dagger tools/gen_dagger.cpp)
 target_link_libraries(gen_dagger PRIVATE tetris_core)
 
@@ -92,6 +98,10 @@ enable_testing()
 add_executable(test_game tests/test_game.cpp)
 target_link_libraries(test_game PRIVATE tetris_core Catch2::Catch2WithMain)
 add_test(NAME test_game COMMAND test_game)
+
+add_executable(test_mirror tests/test_mirror.cpp)
+target_link_libraries(test_mirror PRIVATE tetris_core Catch2::Catch2WithMain)
+add_test(NAME test_mirror COMMAND test_mirror)
 
 add_executable(test_score_history tests/test_score_history.cpp)
 target_link_libraries(test_score_history PRIVATE tetris_core Catch2::Catch2WithMain)

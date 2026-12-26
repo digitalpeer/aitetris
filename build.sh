@@ -35,6 +35,20 @@ g++ -std=c++17 -O2 -Wall -Wextra "${INCLUDES[@]}" \
   -o build/gen_search
 echo "built build/gen_search"
 
+# Evaluator-tree dataset generator (board -> decile grade, feedback §2).
+g++ -std=c++17 -O2 -Wall -Wextra "${INCLUDES[@]}" \
+  tools/gen_evaldata.cpp src/game.cpp src/feature_rows.cpp src/session.cpp \
+  src/runlog.cpp \
+  -o build/gen_evaldata
+echo "built build/gen_evaldata"
+
+# Mirror augmentation (doubles a training CSV with mirrored rows, §5).
+g++ -std=c++17 -O2 -Wall -Wextra "${INCLUDES[@]}" \
+  tools/mirror_augment.cpp src/game.cpp src/feature_rows.cpp src/session.cpp \
+  src/runlog.cpp \
+  -o build/mirror_augment
+echo "built build/mirror_augment"
+
 # Headless autoplay evaluation harness (fixed-seed benchmark; no ncurses).
 g++ -std=c++17 -O2 -Wall -Wextra -I src \
   tools/bench_autoplay.cpp src/game.cpp src/feature_rows.cpp src/session.cpp \
