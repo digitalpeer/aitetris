@@ -690,21 +690,31 @@ void runTrainLoop(Game& game, const std::string& sessionName)
   endwin();
 }
 
-// Autoplay: batch-train C5.0 from the session CSV, then drive the game
+// Autoplay: batch-train from the session CSV, then drive the game
 // autonomously — one model-guided action per piece (rotate to the goal
 // orientation class, slide to the goal alignment column, then drop).
-// Degrades gracefully: no rows/tools -> drop-at-spawn; dead predictor
+// AITETRIS_SKIP_TRAIN=1 reuses the existing model files instead of
+// retraining (protects a good tree from being overwritten). Degrades
+// gracefully: no rows/tools -> drop-at-spawn; dead predictor
 // -> majority class. q/Esc quits; game over restarts automatically.
 void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose)
 {
-  // ---- Batch training pipeline (SPEC §6): rows -> C5.0 -> .tree ----
+  // ---- Batch training pipeline (SPEC §6): rows -> trainer -> .tree ----
   const std::vector<FeatureRow> rows = loadTrainingRows(sessionName);
+  const bool skipTrain = std::getenv("AITETRIS_SKIP_TRAIN") != nullptr;
   C50Tools tools;
   std::string toolsErr;
   const bool haveTools = findC50Tools(tools, toolsErr);
   std::unique_ptr<Predictor> predictor;
   std::string modelNote;
-  if (rows.empty())
+  if (skipTrain)
+  {
+    modelNote = "skip-train: using existing model files";
+    predictor.reset(new Predictor(tools, sessionDir(sessionName), "model"));
+    if (!predictor->alive())
+      modelNote += " (no usable model - majority-class fallback)";
+  }
+  else if (rows.empty())
   {
     modelNote = "no training rows - dropping pieces at spawn";
   }
@@ -719,8 +729,10 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose)
     {
       predictor.reset(new Predictor(tools, sessionDir(sessionName), "model"));
       modelNote = "model trained on " + std::to_string(train.casesUsed) +
-                  " cases, backend=" +
-                  (predictor->usingPty() ? "pty" : "inproc") +
+                  " cases (" + train.trainer + "), backend=" +
+                  (predictor->usingPty() ? "pty"
+                                         : (predictor->usingC45() ? "c45"
+                                                                  : "inproc")) +
                   " (rules: " + rulesTxtPath(sessionName) + ")";
     }
     else
