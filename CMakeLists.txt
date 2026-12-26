@@ -72,6 +72,19 @@ target_link_libraries(gen_golden PRIVATE tetris_core)
 add_executable(gen_search tools/gen_search.cpp)
 target_link_libraries(gen_search PRIVATE tetris_core)
 
+add_executable(gen_dagger tools/gen_dagger.cpp)
+target_link_libraries(gen_dagger PRIVATE tetris_core)
+
+# Learning-experiment harnesses (headless; same core link surface).
+add_executable(learnability tools/learnability.cpp)
+target_link_libraries(learnability PRIVATE tetris_core)
+
+add_executable(synth_control tools/synth_control.cpp)
+target_link_libraries(synth_control PRIVATE tetris_core)
+
+add_executable(probe_play tools/probe_play.cpp)
+target_link_libraries(probe_play PRIVATE tetris_core)
+
 add_executable(bench_autoplay tools/bench_autoplay.cpp)
 target_link_libraries(bench_autoplay PRIVATE tetris_core)
 

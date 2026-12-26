@@ -11,7 +11,9 @@
 #include "game.h"
 
 #include <cmath>
+#include <cstdlib>
 #include <random>
+#include <sstream>
 #include <utility>
 #include <vector>
 
@@ -143,6 +145,30 @@ inline void moveToHcol(tetris::Game& g, int targetHcol)
 // are deliberately conservative: holes dominate (burying a piece is the
 // fastest way to die), line clears pay strongly, tall stacks are nudged
 // down. Tuned by observation (see docs/training-schema.md).
+// Overridable for weight searches: AITETRIS_EVAL_W="lines,holes,bump,
+// sumH,maxH" (five non-negative numbers); defaults = the tuned values.
+inline double evalWeight(int i)
+{
+  static double w[5] = {12.0, 2.4, 0.5, 0.07, 0.8};
+  static bool init = false;
+  if (!init)
+  {
+    init = true;
+    const char* env = std::getenv("AITETRIS_EVAL_W");
+    if (env != nullptr)
+    {
+      std::istringstream ss(env);
+      for (int k = 0; k < 5; k++)
+      {
+        double v = w[k];
+        ss >> v;
+        w[k] = v;
+      }
+    }
+  }
+  return w[i];
+}
+
 inline double scoreBoard(const tetris::Game& g, int linesAtStart)
 {
   tetris::FeatureRow f;
@@ -157,9 +183,9 @@ inline double scoreBoard(const tetris::Game& g, int linesAtStart)
   }
   const double linesGained =
       static_cast<double>(g.lines() - linesAtStart);
-  return 12.0 * linesGained - 2.4 * static_cast<double>(f.holes) -
-         0.5 * static_cast<double>(f.bump) - 0.07 * sumH -
-         0.8 * static_cast<double>(maxH);
+  return evalWeight(0) * linesGained - evalWeight(1) * static_cast<double>(f.holes) -
+         evalWeight(2) * static_cast<double>(f.bump) -
+         evalWeight(3) * sumH - evalWeight(4) * maxH;
 }
 
 // Soft-drop the active piece until it locks (next spawn) or the game ends.

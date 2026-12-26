@@ -41,3 +41,12 @@ g++ -std=c++17 -O2 -Wall -Wextra -I src \
   src/c50.cpp src/c45_model.cpp src/runlog.cpp \
   -o build/bench_autoplay
 echo "built build/bench_autoplay"
+
+# Learning-experiment harnesses (headless; same core sources).
+for tool in learnability synth_control probe_play gen_dagger; do
+  g++ -std=c++17 -O2 -Wall -Wextra -I src -I tools \
+    tools/$tool.cpp src/game.cpp src/feature_rows.cpp src/session.cpp \
+    src/c50.cpp src/c45_model.cpp src/runlog.cpp \
+    -o build/$tool
+  echo "built build/$tool"
+done
