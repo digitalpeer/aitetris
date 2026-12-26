@@ -44,22 +44,46 @@ Living list. Items reference the 2026-12-25 autoplay-quality plan.
       1-ply tree plateaus after better data. See `tools/bench_autoplay.cpp`.
 - [ ] **Investigate mine2 vs golden gap** with the bench harness now that
       both datasets can be compared under identical seeds/levels.
-- [ ] **UI: replace zebra stripes with per-piece rock textures** (user
-      request 2026-12-26). The current zebra-stripe fill does not match
-      the real GB screenshots, where blocks look like rocks with a
-      different pattern per piece type. Reference images: docs/refs/
-      (gb-01.png, gb-12.png, launchbox-gameplay.png). Give each of the 7
-      piece types its own distinctive texture/pattern instead of the
-      alternating-stripe scheme.
+- [x] **UI: replace zebra stripes with per-piece rock textures** (user
+      request 2026-12-26; DONE). `kPieceGlyphs` now holds uniform
+      per-type pairs: I solid, O bordered+centre (GB rock), T dense,
+      S light, Z diag-up, J diag-down, L heavy-bottom. Reference images:
+      docs/refs/ (gb-01.png, gb-12.png, launchbox-gameplay.png).
 - [ ] **UI: make the entire UI ~25% larger** (user request 2026-12-26).
       Scale up cells/panels/fonts overall by roughly a quarter; check it
-      still fits the terminal at typical sizes afterwards.
-- [ ] **`session list`: show last-updated date/time column** (user
-      request 2026-12-26). Add a column with the date/time the session
-      was last updated. Plan: extend `SessionInfo` (src/session.h) with a
-      timestamp field, populate it in `listSessions()` (src/session.cpp)
-      from the mtime of the session's training.csv (stat()), and render
-      it in the `session list` output in src/main.cpp.
+      still fits the terminal at typical sizes afterwards. OPEN: a char
+      grid cannot grow cells vertically (board is 20 rows + chrome in a
+      24-row terminal), so "25% larger" needs a decision: widen cells
+      2→3 cols (non-square), widen the panel/gutters only, or accept the
+      current footprint. Per-piece textures landed separately (below).
+- [x] **`session list`: show last-updated date/time column** (user
+      request 2026-12-26; DONE). `SessionInfo.lastModified` filled in
+      `listSessions()` from the newest mtime of training.csv / model.tree
+      ("YYYY-MM-DD HH:MM" local), rendered by `session list` in
+      src/main.cpp.
+- [x] **Autoplay: instant placement + loading progress bar** (DONE).
+      Autoplay no longer animates the horizontal slide frame-by-frame
+      (that strobe read as an I-piece twitch); each piece is rotated and
+      slid to its goal placement on its first frame. Training now runs on
+      a worker thread behind an ncurses progress bar (case count, %, and
+      elapsed/estimate), so loading never looks like a dead terminal.
+
+## Autoplay improvement ideas (backlog)
+
+- [ ] **Mismatch mining / self-correction**: during autoplay, record rows
+      where the model's prediction differs from the 1-piece-lookahead
+      labeler's choice; periodically retrain on the accumulated mismatch
+      set instead of the whole CSV (cheap targeted correction).
+- [ ] **Per-orientation-class trees**: one C4.5 tree per piece type (or
+      per orient class) instead of a single 2-digit-class tree; narrower
+      label space per tree, faster inference, possibly better accuracy.
+- [ ] **Two-ply lookahead at play time** for the first N rows per game
+      (hard openings) falling back to the tree in mid-game.
+- [ ] **Level-aware features**: gravity speed feature so the tree can
+      learn riskier placements at high levels.
+- [ ] **Replay validation**: bench the tree against recorded golden
+      games (per-seed line counts) as a regression gate, not just
+      fresh-seed benchmarks.
 
 ## Done (2026-12-25)
 

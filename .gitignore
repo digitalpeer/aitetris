@@ -26,3 +26,6 @@ __pycache__/
 contrib/C50Demo_linux/
 contrib/c4.5r8/
 build-cmake/
+
+# CMake test scratch (ctest working dirs)
+Testing/
