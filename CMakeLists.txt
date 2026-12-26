@@ -14,7 +14,26 @@ endif()
 # separate cells and garbles the board; CURSES_NEED_WIDE selects
 # libncursesw.
 set(CURSES_NEED_WIDE ON)
-find_package(Curses REQUIRED)
+# Prefer the system package (libncurses-dev / ncurses-devel). Fallback:
+# a private sysroot (e.g. ~/ncurses-sysroot) for machines without the
+# dev package — same path build.sh uses. See docs/TODO.md: installing
+# libncurses-dev everywhere retires the fallback and build.sh.
+find_package(Curses QUIET)
+if(NOT CURSES_FOUND)
+  set(_aitetris_ncurses_sysroot "$ENV{HOME}/ncurses-sysroot")
+  if(EXISTS "${_aitetris_ncurses_sysroot}/usr/include/curses.h")
+    file(GLOB _aitetris_ncursesw "${_aitetris_ncurses_sysroot}/usr/lib/*/libncursesw.*")
+    file(GLOB _aitetris_tinfo "${_aitetris_ncurses_sysroot}/usr/lib/*/libtinfo.*")
+    list(APPEND _aitetris_ncursesw ${_aitetris_tinfo})
+    set(CURSES_INCLUDE_DIRS "${_aitetris_ncurses_sysroot}/usr/include")
+    set(CURSES_LIBRARIES ${_aitetris_ncursesw})
+    set(CURSES_FOUND TRUE)
+    message(STATUS "Curses: sysroot fallback ${_aitetris_ncurses_sysroot} (install libncurses-dev to retire this)")
+  endif()
+endif()
+if(NOT CURSES_FOUND)
+  message(FATAL_ERROR "ncurses not found: install libncurses-dev, or provide ~/ncurses-sysroot (usr/include/curses.h + usr/lib/*/libncursesw.*)")
+endif()
 
 include(FetchContent)
 FetchContent_Declare(Catch2
@@ -29,8 +48,10 @@ add_library(tetris_core STATIC
   src/score_history.cpp
   src/feature_rows.cpp
   src/session.cpp
+  src/runlog.cpp
   src/c50.cpp
   src/c50_inproc.cpp
+  src/c45_model.cpp
   src/thirdparty/rulequest/rulequest.c)
 # The vendored RuleQuest sample source is frozen 2002 C code; these
 # suppressions silence its inherent quirks (pointer/int casts, K&R-style
@@ -67,6 +88,15 @@ target_link_libraries(aitetris PRIVATE tetris_core ${CURSES_LIBRARIES})
 add_executable(gen_golden tools/gen_golden.cpp)
 target_link_libraries(gen_golden PRIVATE tetris_core)
 
+# Headless search-based labeler (1-piece lookahead -> session CSV) and
+# the autoplay evaluation harness (fixed-seed benchmark). Pure logic, no
+# ncurses, but both link tetris_core for game/session/c50/runlog.
+add_executable(gen_search tools/gen_search.cpp)
+target_link_libraries(gen_search PRIVATE tetris_core)
+
+add_executable(bench_autoplay tools/bench_autoplay.cpp)
+target_link_libraries(bench_autoplay PRIVATE tetris_core)
+
 enable_testing()
 add_executable(test_game tests/test_game.cpp)
 target_link_libraries(test_game PRIVATE tetris_core Catch2::Catch2WithMain)
@@ -83,3 +113,7 @@ add_test(NAME test_session COMMAND test_session)
 add_executable(test_c50 tests/test_c50.cpp)
 target_link_libraries(test_c50 PRIVATE tetris_core Catch2::Catch2WithMain)
 add_test(NAME test_c50 COMMAND test_c50)
+
+add_executable(test_c45_model tests/test_c45_model.cpp)
+target_link_libraries(test_c45_model PRIVATE tetris_core Catch2::Catch2WithMain)
+add_test(NAME test_c45_model COMMAND test_c45_model)
