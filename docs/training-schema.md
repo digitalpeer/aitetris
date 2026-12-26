@@ -161,3 +161,16 @@ are -c 25 -m 2). Swept via AITETRIS_C45_OPTS on the fixed golden CSV
 Stronger pruning hurts monotonically: heldout tracks insample, i.e. the
 model is not overfitting in the classic sense — it is underfitting the
 teacher's argmax function. Default pruning stays.
+
+## Perfect player after the rotation fix (MEASURED 2026-12-26)
+
+`--actor search` (UI autoplay + bench_autoplay) with the fixed
+enumeration, 20 games seed 20261225 level 0: mean 31032.5 pieces/game
+(min 646; some games hit the bench's 100k-piece guard cap), 0.3996
+lines/piece. Pre-fix the same actor topped out at ~168 pieces/game: with
+only rotations {0,1} for L/J/T the evaluator could not avoid holes
+indefinitely; with all four orientations it keeps the board hole-free at
+level 0 essentially forever. Cost: the exhaustive 2-ply search is ~15x
+slower per piece than the pre-fix enumeration (outer x inner product),
+so the search actor stalls ~0.1s per spawn at level 0; optimization is
+a backlog item.
