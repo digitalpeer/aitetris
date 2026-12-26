@@ -199,3 +199,8 @@ reproduces the curve.
 Schema re-verification on fixed data (50K train each): s0 43.28%,
 s10 38.64%, s11 38.48% — the engineered-feature schemas remain
 rejected on fixed data too.
+
+End-to-end check (bench tree, 60 games, seed 20261225): 100K-row golden
+-> 41.2 pieces/game; 400K-row set (sessions/golden400k) -> 57.0 pieces
+/game. More data helps play as well as agreement; the cost is C4.5
+training time (100K: minutes; 200K: ~6 min; 400K: ~15 min).
