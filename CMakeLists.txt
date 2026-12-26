@@ -59,6 +59,10 @@ add_library(tetris_core STATIC
 set_source_files_properties(src/thirdparty/rulequest/rulequest.c PROPERTIES
   COMPILE_FLAGS "-Wno-int-to-pointer-cast -Wno-pointer-to-int-cast -Wno-parentheses -Wno-return-type -Wno-unused-parameter -Wno-maybe-uninitialized -Wno-format-overflow")
 target_include_directories(tetris_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+# ui.cpp spawns the batch trainer on a worker thread behind the progress
+# bar; pthreads is part of the public link surface of tetris_core.
+find_package(Threads REQUIRED)
+target_link_libraries(tetris_core PUBLIC Threads::Threads)
 if(UNIX AND NOT APPLE)
   # forkpty/openpty/login_tty live in libutil on glibc.
   target_link_libraries(tetris_core PUBLIC util)

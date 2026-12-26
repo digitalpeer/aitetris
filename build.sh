@@ -7,7 +7,7 @@ cd "$(dirname "$0")"
 
 SYSROOT="$HOME/ncurses-sysroot"
 INCLUDES=(-I src)
-LIBS=(-lncursesw -ltinfo)
+LIBS=(-lncursesw -ltinfo -pthread)
 if [ -d "$SYSROOT/usr/include" ]; then
   INCLUDES+=(-I"$SYSROOT/usr/include")
   LIBS=(-L"$SYSROOT/usr/lib/x86_64-linux-gnu" "${LIBS[@]}")

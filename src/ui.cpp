@@ -4,8 +4,13 @@
 
 #include <ncurses.h>
 
+#include <algorithm>
+#include <atomic>
 #include <clocale>
+#include <chrono>
 #include <cstdio>
+#include <cstdlib>
+#include <thread>
 
 #include "c50.h"
 #include "feature_rows.h"
@@ -29,6 +34,13 @@ namespace
 // Frame period for the ~59.73 fps gravity clock (ms).
 const int kFrameMs = 16;
 
+// Training-speed estimate for the loading progress bar: measured ~0.58 ms
+// of trainer wall-clock per CSV case (~58 s for the golden 100k-row set),
+// plus a fixed trainer start-up cost. Only used to pace the bar; the bar
+// snaps to 100% when the trainer actually exits.
+const double kTrainMsPerCase = 0.58;
+const double kTrainStartupMs = 1500.0;
+
 // Right-panel geometry (GB layout: SCORE / LEVEL / LINES / NEXT).
 // The whole play layout — bordered board (kBoardWidth*2 + 2 cols),
 // a 2-col gutter, then the kPanelW-wide panel — is centred in the
@@ -43,14 +55,19 @@ const int kPlayTotalH = kBoardHeight + 2;                   // 20 rows
 // Every game cell occupies two terminal columns so cells render square;
 // each glyph pair repeats for every cell of its piece. Indexed by
 // PieceType (game.h enum order: I, O, T, S, Z, J, L).
+// Per-piece cell textures. Each game cell is two terminal columns wide,
+// so a "rock" is a two-char pair; the pair is uniform per piece type
+// (no intra-piece stripes) and distinct across types:
+//   I solid bar, O bordered-with-centre (the GB rock look), T dense,
+//   S light, Z diag-up, J diag-down, L heavy-bottom.
 const char* const kPieceGlyphs[kPieceCount] = {
-    "\u2591\u2591",  // I: light shade
-    "\u2592\u2592",  // O: medium shade
+    "\u2588\u2588",  // I: solid
+    "\u25a3\u25a3",  // O: bordered + centre dot (GB rock)
     "\u2593\u2593",  // T: dense shade
-    "\u2591\u2592",  // S: light/medium
-    "\u2592\u2591",  // Z: medium/light
-    "\u2593\u2591",  // J: dense/light
-    "\u2591\u2593",  // L: light/dense
+    "\u2591\u2591",  // S: light shade
+    "\u259a\u259a",  // Z: diagonal up
+    "\u259e\u259e",  // J: diagonal down
+    "\u2599\u2599",  // L: heavy bottom
 };
 
 // Monochrome LCD palette: user asked for green first (round 3) then
@@ -690,6 +707,40 @@ void runTrainLoop(Game& game, const std::string& sessionName)
   endwin();
 }
 
+// Centred loading overlay: case count, progress bar, elapsed/estimate,
+// and a status note. Painted by the main thread while the batch trainer
+// runs on a worker thread, so loading never looks like a dead terminal.
+void drawLoadProgress(size_t cases, double elapsedMs, double estMs, bool done,
+                      const std::string& note)
+{
+  const int maxy = getmaxy(stdscr), maxx = getmaxx(stdscr);
+  const int w = std::max(24, std::min(72, maxx - 4));
+  const int h = 5;
+  const int y = std::max(0, (maxy - h) / 2);
+  const int x = std::max(0, (maxx - w) / 2);
+  const double frac =
+      done ? 1.0 : (estMs > 0 ? std::min(0.99, elapsedMs / estMs) : 0.0);
+  const int barW = w - 8;
+  const int fill = (int)(frac * barW);
+  std::string bar(fill, '#');
+  bar.append(barW - fill, '.');
+  mvprintw(y, x, "Training C4.5 on %zu cases", cases);
+  clrtoeol();
+  mvprintw(y + 1, x, "[%s] %3d%%", bar.c_str(), (int)(frac * 100));
+  clrtoeol();
+  mvprintw(y + 2, x, "%.1fs elapsed, ~%.0fs estimated",
+           elapsedMs / 1000.0, estMs / 1000.0);
+  clrtoeol();
+  std::string shown = note;
+  if ((int)shown.size() > w - 4)
+    shown.resize(w - 4);
+  mvprintw(y + 3, x, "%s", shown.c_str());
+  clrtoeol();
+  move(maxy - 1, 0);
+  clrtoeol();
+  refresh();
+}
+
 // Autoplay: batch-train from the session CSV, then drive the game
 // autonomously — one model-guided action per piece (rotate to the goal
 // orientation class, slide to the goal alignment column, then drop).
@@ -707,6 +758,7 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose)
   const bool haveTools = findC50Tools(tools, toolsErr);
   std::unique_ptr<Predictor> predictor;
   std::string modelNote;
+  bool doTrain = false;
   if (skipTrain)
   {
     modelNote = "skip-train: using existing model files";
@@ -724,7 +776,50 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose)
   }
   else
   {
-    TrainResult train = trainC50(tools, rows, sessionDir(sessionName), "model");
+    doTrain = true;  // trained below, behind the progress bar
+  }
+
+  if (verbose && !doTrain)
+  {
+    std::printf("aitetris autoplay - session '%s'\n", sessionName.c_str());
+    std::printf("training rows: %zu\n", rows.size());
+    std::printf("%s\n", modelNote.c_str());
+    if (!rows.empty())
+      dumpRules(rulesTxtPath(sessionName), std::cout);
+    std::printf("-- press Enter to start; q/Esc stops --\n");
+    std::fflush(stdout);
+    std::getchar();  // keep the dump readable before ncurses takes over
+  }
+  initTerminal();
+  if (doTrain)
+  {
+    // Train on a worker thread while the main thread paints the progress
+    // bar, so loading never looks like a dead terminal.
+    std::atomic<bool> done{false};
+    TrainResult train;
+    std::thread worker([&]
+    {
+      train = trainC50(tools, rows, sessionDir(sessionName), "model");
+      done.store(true);
+    });
+    const auto t0 = std::chrono::steady_clock::now();
+    const double estMs =
+        kTrainStartupMs + (double)rows.size() * kTrainMsPerCase;
+    while (!done.load())
+    {
+      const double elapsed =
+          std::chrono::duration<double, std::milli>(
+              std::chrono::steady_clock::now() - t0)
+              .count();
+      drawLoadProgress(rows.size(), elapsed, estMs, false,
+                       "trainer running in background");
+      std::this_thread::sleep_for(std::chrono::milliseconds(80));
+    }
+    worker.join();
+    const double totalMs =
+        std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - t0)
+            .count();
     if (train.ok)
     {
       predictor.reset(new Predictor(tools, sessionDir(sessionName), "model"));
@@ -740,29 +835,21 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose)
       modelNote = "training failed (" + train.err +
                   ") - using majority-class fallback";
     }
+    drawLoadProgress(rows.size(), totalMs, estMs, true, modelNote);
+    std::this_thread::sleep_for(std::chrono::milliseconds(700));
   }
   const std::string fallbackClass = majorityClass(rows);
   runlog("autoplay session=%s rows=%zu model=%s", sessionName.c_str(),
          rows.size(), modelNote.c_str());
-
-  if (verbose)
-  {
-    std::printf("aitetris autoplay - session '%s'\n", sessionName.c_str());
-    std::printf("training rows: %zu\n", rows.size());
-    std::printf("%s\n", modelNote.c_str());
-    if (!rows.empty())
-      dumpRules(rulesTxtPath(sessionName), std::cout);
-    std::printf("-- press Enter to start; q/Esc stops --\n");
-    std::fflush(stdout);
-    std::getchar();  // keep the dump readable before ncurses takes over
-  }
-  initTerminal();
   g_modeLabel = "AUTOPLAY: " + sessionName;
 
   // AITETRIS_AUTOPLAY_TRACE=1 logs one line per piece to stderr: the
   // predicted class and the goal actually applied, plus the real placement
-  // at lock. Diagnostic aid for autoplay-quality investigations.
-  const bool trace = getenv("AITETRIS_AUTOPLAY_TRACE") != nullptr;
+  // at lock. =2 also logs every autoplay action (frame, piece, col, rot)
+  // for diagnosing placement/twitch quirks. Diagnostic aid for
+  // autoplay-quality investigations.
+  const char* traceEnv = std::getenv("AITETRIS_AUTOPLAY_TRACE");
+  const int trace = traceEnv ? std::atoi(traceEnv) : 0;
 
   // ---- Per-piece goal state, driven by the spawn hook ----
   int goalOrient = 0;
@@ -810,7 +897,7 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose)
            "goalHcol=%d",
            g.currentPiece(), g.nextPiece(), cls.c_str(),
            predictor ? (int)predictor->alive() : -1, goalOrient, goalHcol);
-    if (trace)
+    if (trace >= 1)
       std::fprintf(stderr,
                    "spawn piece=%d next=%d cls=%s predictor=%d "
                    "goalOrient=%d goalHcol=%d\n",
@@ -829,7 +916,7 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose)
       runlog("lock piece=%d col=%d rot=%d orient=%d hcol=%d rows=%d",
              piece, col, rotation, orientClass(piece, rotation),
              leftEdgeColumn(piece, col, rotation), rows);
-      if (trace)
+      if (trace >= 1)
         std::fprintf(stderr,
                      "lock piece=%d col=%d rot=%d orient=%d hcol=%d rows=%d\n",
                      piece, col, rotation,
@@ -893,10 +980,42 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose)
         rotTries = 0;
         moveTries = 0;
         newPiece = false;
+        // Place the piece instantly at its goal. Autoplay knows the
+        // placement up front; animating the horizontal slide frame by
+        // frame made wide pieces (the I-piece especially) strobe left
+        // and right before gravity took over.
+        for (int i = 0; i < 8 &&
+                     orientClass(game.currentPiece(),
+                                 game.currentRotation()) != goalOrient;
+             i++)
+          if (!game.rotateCW())
+            break;
+        for (int i = 0; i < 24; i++)
+        {
+          const int curLeft = leftEdgeColumn(
+              game.currentPiece(), game.currentCol(), game.currentRotation());
+          if (curLeft == goalHcol)
+            break;
+          if (game.currentCol() < goalHcol)
+          {
+            if (!game.moveRight())
+              break;
+          }
+          else if (!game.moveLeft())
+            break;
+        }
       }
       if ((frame % kActionEvery) == 0 && !game.flashing())
       {
         const int piece = game.currentPiece();
+        if (trace >= 2)
+          std::fprintf(stderr,
+                       "act frame=%ld piece=%d col=%d rot=%d orient=%d "
+                       "goalOrient=%d goalHcol=%d\n",
+                       frame, piece, game.currentCol(),
+                       game.currentRotation(), orientClass(piece,
+                                                           game.currentRotation()),
+                       goalOrient, goalHcol);
         const int curOrient = orientClass(piece, game.currentRotation());
         if (curOrient != goalOrient && rotTries < 8)
         {
