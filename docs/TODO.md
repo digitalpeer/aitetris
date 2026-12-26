@@ -81,6 +81,11 @@ From the 2026-12-26 external review (evaluator-tree formulation, pruning
 sweep, DAgger, weight tuning, mirror augmentation, regret metric,
 slide-then-rotate reachability):
 
+- [ ] **Search actor cost**: post-fix exhaustive 2-ply search is ~15x
+      slower per piece than the pre-fix enumeration (outer x inner
+      product over rotations); ~0.1s stall per spawn at level 0. Optimize
+      (memoize inner sims per board signature, prune dominated columns)
+      before relying on search at high levels.
 - [ ] **Evaluator-tree formulation**: train a C4.5 tree on *resulting*
       boards (predict binned teacher scoreBoard, or top-3 placement)
       instead of the pre-state argmax; enumerate candidates at play time
