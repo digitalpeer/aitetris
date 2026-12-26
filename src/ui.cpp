@@ -38,7 +38,7 @@ namespace
 const int kFrameMs = 16;
 
 // Training-speed estimate for the loading progress bar: measured ~0.58 ms
-// of trainer wall-clock per CSV case (~58 s for the golden 100k-row set),
+// of trainer wall-clock per CSV case (~58 s for a 100k-row set),
 // plus a fixed trainer start-up cost. Only used to pace the bar; the bar
 // snaps to 100% when the trainer actually exits.
 const double kTrainMsPerCase = 0.58;

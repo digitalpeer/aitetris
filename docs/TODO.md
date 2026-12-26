@@ -4,6 +4,12 @@ Living list. Items reference the 2026-12-25 autoplay-quality plan.
 
 ## Open
 
+- [x] **Promote golden to 400K** (DONE 2026-12-26). Learning curve is
+      monotone with no plateau (200K heldout 56.50% vs 100K 49.08%);
+      bench: 57.0 pieces/game at 400K vs 41.2 at 100K (60 games, seed
+      20261225, re-verified post-promotion). `sessions/golden` is now
+      the 400,747-row set; the 100K set is archived at
+      `sessions/golden_100k`.
 - [x] **Remove the C5.0 demo trainer entirely** (DONE 2026-12-26).
       C4.5 R8 (`contrib/c4.5r8/R8/Src/c4.5`, uncapped) is the sole training
       path. Removed: the `c50demo` search/invocation and

@@ -126,7 +126,7 @@ bench oracle and the `--actor search` perfect player — never saw orient
 classes 2/3, and the pre-fix golden CSV contained orient ∈ {0,1} only.
 Fixed by accumulating the rotation across iterations. Golden regenerated:
 100,090 rows, orient distribution 40071/36082/10407+13530 (all four
-classes).
+classes); later promoted to 400,747 rows (see learning curve below).
 
 Two-tree target (user directive: split the joint 40-class OH label into
 two independent C4.5 trees, one per digit; `AITETRIS_TARGET=split`):
@@ -196,11 +196,16 @@ the tree; dataset size is a live optimisation axis (training time grows
 roughly linearly, C4.5 at 200K rows takes minutes). scripts/learning-curve.sh
 reproduces the curve.
 
+**Decision 2026-12-26: golden promoted to 400K.** `sessions/golden` is
+now the 400,747-row set (the 100K set is archived at
+`sessions/golden_100k`). Bench re-verified post-promotion: 57.0
+pieces/game mean over 60 games, seed 20261225.
+
 Schema re-verification on fixed data (50K train each): s0 43.28%,
 s10 38.64%, s11 38.48% — the engineered-feature schemas remain
 rejected on fixed data too.
 
 End-to-end check (bench tree, 60 games, seed 20261225): 100K-row golden
--> 41.2 pieces/game; 400K-row set (sessions/golden400k) -> 57.0 pieces
+-> 41.2 pieces/game; 400K-row set -> 57.0 pieces
 /game. More data helps play as well as agreement; the cost is C4.5
 training time (100K: minutes; 200K: ~6 min; 400K: ~15 min).
