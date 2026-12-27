@@ -1,17 +1,35 @@
 # AITetris
 
-classic Tetris (C++17, ncurses) with machine-learning autoplay:
-a C4.5 decision tree trained on gameplay data learns which moves to make and
-then plays — plus a built-in "perfect player" search actor that needs no
-training at all. The educational goal is preserved end to end: watch a
-decision tree learn from recorded play, then see it play.
+AITetris began as a college project in the early 2000s — a demonstration of
+decision-tree training using the game of Tetris (the original 2002 source is
+archived under `legacy/`). The first implementation was rudimentary and,
+honestly, the results were not that good. This version modernizes the project
+across the board while keeping the original C4.5 R8 decision tree at its
+center: the gameplay is now actually usable and fun, and training works very
+well — record play, grow the dataset, watch the tree learn, then see it play.
 
-Gameplay follows the classic rules: 10-wide well, uniform-random
-piece sequence (no 7-bag), classic gravity/score/level tables (docs/SPEC.md §3).
-Per-piece dither textures, line-flash, and a retro startup shell round
-out the presentation. An experimental synthesized retro soundtrack lives in
+Gameplay follows the classic rules: 10-wide well, uniform-random piece
+sequence (no 7-bag), classic gravity/score/level tables (docs/SPEC.md §3).
+Per-piece dither textures, line-flash, and a retro startup shell round out
+the presentation; an experimental synthesized retro soundtrack lives in
 `src/audio.h` (off by default; enable with `--sound` or `AITETRIS_SOUND=1`,
 toggle in game with `s`).
+
+High-level features:
+
+- **Session management** — named training sessions (`session new/use/list/
+  retrain/delete`); each session holds the recorded rows and the trained
+  model, and autoplay plays from exactly the data you accumulate.
+- **Two autoplay actors** — a C4.5 decision tree trained on session data,
+  and a built-in perfect-play search actor that needs no training at all.
+- **Golden training set** — a high-quality dataset taught by a teacher
+  algorithm (`data/golden-training.csv`, `gen_golden`), plus mirror
+  augmentation and DAgger tooling to grow it.
+- **Evaluation tooling** — headless benchmarks and learning-curve scripts
+  measure heldout agreement as the dataset grows; score history records
+  every game-over.
+- **Clean separation** — pure C++17 game engine with no I/O (`src/game.*`),
+  ncurses UI, Catch2 unit tests and a PTY end-to-end harness.
 
 ## Screenshots
 
