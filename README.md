@@ -1,0 +1,212 @@
+# AITetris
+
+Game Boy-accurate Tetris (C++17, ncurses) with machine-learning autoplay:
+a C4.5 decision tree trained on gameplay data learns which moves to make and
+then plays — plus a built-in "perfect player" search actor that needs no
+training at all. The educational goal is preserved end to end: watch a
+decision tree learn from recorded play, then see it play.
+
+Gameplay follows the original GB "Type-A" rules: 10-wide well, uniform-random
+piece sequence (no 7-bag), GB gravity/score/level tables (docs/SPEC.md §3).
+Per-piece dither textures, GB line-flash, and a GB-style startup shell round
+out the presentation. An experimental synthesized GB-style soundtrack lives in
+`src/audio.h` (`AITETRIS_SOUND=0` disables it).
+
+## Build
+
+Two equivalent paths; both produce the same binaries:
+
+```sh
+./build.sh                                  # direct g++, no cmake needed
+cmake -B build-cmake && cmake --build build-cmake
+```
+
+Requirements: C++17 compiler, ncurses headers (`libncurses-dev`), ALSA
+(`aplay`) for sound. Tests:
+
+```sh
+./scripts/run-tests.sh                        # laptop path: builds + runs all binaries
+ctest --test-dir build-cmake                    # cmake path (Catch2 v3 via FetchContent)
+```
+
+Training the tree actor needs the C4.5 R8 trainer in `contrib/` — see
+[Licensing](#licensing--contrib) before publishing anything.
+
+## Quick start
+
+```sh
+./build/aitetris                # GB-style menu shell (NEW GAME -> level picker)
+./build/aitetris play 5         # human play, start at level 5
+```
+
+**Controls (play/train):** ←/`h` move left, →/`l` move right, ↓/`j` soft drop,
+↑/`a` rotate CW, `z`/`b` rotate CCW, `p` pause, `q`/Esc quit (with
+confirmation). `train` mode additionally binds `u`: undo the last locked piece
+(board, piece and its training row roll back; 32-deep undo stack).
+
+**Menu:** ↑↓/`hjkl` navigate, Enter/`a` select, `q`/Esc back or quit.
+
+## Modes
+
+Single binary, subcommand as first argument. Training sessions are named
+datasets under `sessions/<name>/` (`training.csv` + model files); the active
+one is recorded in `sessions/active`. `--session NAME` overrides the active
+set everywhere; `session list` shows what exists.
+
+### `play` — human play
+
+```sh
+./build/aitetris play            # start level 0
+./build/aitetris play 9          # GB A-TYPE max start level
+```
+
+Never writes training data. Score history (every game-over) is kept in
+`~/.aitetris/scores.json`.
+
+### `train` — learn by watching
+
+```sh
+./build/aitetris train --session mydata      # new names are accepted here
+./build/aitetris train                       # uses the active session
+```
+
+You play; each locked piece appends one row to
+`sessions/<name>/training.csv` (schema: `piece,next,h0..h9,holes,bump,
+level,orient,hcol,lines` — see docs/training-schema.md). This is the dataset
+the decision tree is trained on. `u` undoes the last locked piece so a
+misplacement never enters the dataset.
+
+### `autoplay` — the tree actor
+
+```sh
+./build/aitetris autoplay --session mydata          # C4.5 tree plays
+./build/aitetris autoplay --session mydata -v       # + rule dump before play
+./build/aitetris autoplay --session mydata --seed 42 --actor tree
+```
+
+The session's C4.5 decision tree plays. Per piece: extract spawn features →
+classify → apply the predicted orientation/column. The first run on a dataset
+trains the model (R8 trainer, behind a progress bar); later runs reuse it
+unless `AITETRIS_FORCE_TRAIN=1`. Requires a session with training rows —
+`autoplay` refuses to run against an empty/missing session instead of
+silently dropping every piece.
+
+### `autoplay --actor search` — the built-in perfect player
+
+```sh
+./build/aitetris autoplay --actor search            # no session, no model
+```
+
+This actor learns nothing. For every spawned piece it:
+
+1. enumerates **every legal placement** — all reachable rotations × every
+   reachable anchor column;
+2. simulates the lock (rotate → move → soft-drop) and scores the resulting
+   board: `12·lines − 2.4·holes − 0.5·bumps − 0.07·Σheight − 0.8·maxHeight`
+   (weights tunable via `AITETRIS_EVAL_W`);
+3. with the default 2-ply setting, adds the **best response to the actual
+   next piece** (a second exhaustive enumeration), with line clears counted
+   relative to the board after the first placement so each clear counts once;
+4. picks the best placement; ties break through a seeded reservoir, so results
+   are deterministic and reproducible. Topping out scores −∞ and is never
+   chosen.
+
+What that means in practice:
+
+- It is an **oracle/teacher, not a learner** — roughly an order of magnitude
+  slower per piece than the tree actor (full enumeration plus two simulated
+  drops per piece). The board title shows `*Search Alg*`.
+- It is the **performance ceiling**: the tree actor's job is to approximate
+  this policy from data. The same policy generated the golden training labels
+  (`tools/gen_search`, `tools/gen_dagger`), and `build/bench_autoplay`
+  measures the tree against it.
+- Use it to sanity-check datasets, benchmark the tree, or just watch a perfect
+  player clear lines.
+
+### `session` — dataset management
+
+```sh
+./build/aitetris session new mydata        # create + activate
+./build/aitetris session use mydata        # activate existing
+./build/aitetris session list              # rows + last-modified per session
+./build/aitetris session delete mydata     # --force to delete the active set
+./build/aitetris session retrain mydata    # retrain the model from current rows
+```
+
+### Five-minute "watch the model learn" walkthrough
+
+```sh
+./build/aitetris session new demo           # 1. create a dataset
+./build/aitetris train --session demo      # 2. play ~50 pieces; each lock = 1 row
+./build/aitetris session list               # 3. see the row count grow
+./build/aitetris autoplay --session demo -v
+#   4. first run trains the C4.5 tree (progress bar), then the tree plays
+./build/aitetris autoplay --session demo   # 5. later runs reuse the model
+./build/aitetris autoplay --actor search   # 6. compare against the oracle
+```
+
+## Environment variables
+
+| Variable | Effect |
+|---|---|
+| `AITETRIS_SOUND=0` | disable all sound (theme + SFX) |
+| `AITETRIS_SKIP_TRAIN=1` | autoplay uses existing model files, skips training |
+| `AITETRIS_FORCE_TRAIN=1` | retrain even when the model is fresh |
+| `AITETRIS_AUTOPLAY_TRACE=1` / `=2` | per-piece trace to stderr (2: every action) |
+| `AITETRIS_EVAL_W="lines holes bump sumH maxH"` | search-actor board weights |
+| `AITETRIS_DATASET=name` | label score-history entries |
+| `AITETRIS_NO_SAVE=1` | don't write `~/.aitetris/scores.json` |
+| `AITETRIS_SCHEMA` | feature-schema variant (see `scripts/schema_probe.sh`) |
+| `AITETRIS_C45_OPTS` | extra options passed to the C4.5 trainer |
+| `AITETRIS_SESSIONS` | override the sessions directory |
+| `AITETRIS_LOG_DIR` | override the run-log directory |
+
+## Dataset & evaluation tooling
+
+Headless tools (built by both build paths) for generating and evaluating
+training data:
+
+- `gen_golden` — heuristic-bot labels (greedy baseline dataset)
+- `gen_search` — search-actor labels (teacher dataset)
+- `gen_dagger` — DAgger-style rounds (user-corrected data)
+- `gen_evaldata` — evaluator-tree dataset
+- `mirror_augment` — mirror augmentation of a dataset
+- `learnability` — decisive experiment: can C4.5 learn the teacher's policy?
+- `synth_control` — positive control (learn a known function)
+- `probe_play` — play-time agreement between tree and search actors
+- `bench_autoplay` — fixed benchmark harness (pieces/game)
+- `scripts/bench.sh`, `learning-curve.sh`, `redistill_ga.sh`,
+  `scripts/ga_weights.py` — benchmark / learning-curve / GA weight search
+- `scripts/schema_probe.sh` — feature-schema variants
+- `scripts/reformat_blank_after_closer.py` — house style (AGENTS.md)
+- `tests/e2e_pty.py` — PTY end-to-end harness
+
+## Repository layout
+
+- `src/` — game engine (`game.{h,cpp}`, pure logic, no I/O), ncurses UI
+  (`ui.cpp`, the only file that includes ncurses), C4.5 glue (`c45*`),
+  sessions (`session*`), score history, header-only sound (`audio.h`)
+- `tests/` — Catch2 unit tests + `e2e_pty.py`
+- `tools/`, `scripts/` — dataset generators, benchmarks, style tooling
+- `docs/` — `SPEC.md` (design + GB fidelity), `TODO.md` (living backlog),
+  `training-schema.md` (row schema), `DECISION-TREE.md`, `TEST-PLAN.md`,
+  `score-history-design.md`, historical WP notes, `refs/` (GB reference
+  images)
+- `contrib/` — **proprietary** C4.5 R8 trainer source (see Licensing)
+- `legacy/` — archived 2002 C++ game; style reference only, never built
+- `data/` — `golden-training.csv` seed dataset
+- `sessions/` — runtime training sessions (gitignored)
+
+## Licensing & contrib
+
+Project code is **GPL v2 or later** (`COPYING`). All third-party pieces:
+
+- `contrib/c4.5r8` — J.R. Quinlan's C4.5 R8: *"may not be distributed in
+  any form without permission of the copyright holder."* It is used as an
+  external trainer subprocess (no proprietary code is linked into the
+  `aitetris` binary), but the tarballs themselves **must not be redistributed**.
+  Keep this repository private, or strip `contrib/` before publishing.
+- ncurses (MIT-style) and Catch2 (BSL-1.0, tests only) are GPL-compatible.
+- `aplay`/alsa-utils (GPL) is a runtime subprocess, not linked.
+- The soundtrack synthesizes the Korobeiniki melody — a public-domain folk
+  tune — at runtime; no audio assets are sampled from anywhere.
