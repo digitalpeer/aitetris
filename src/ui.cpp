@@ -934,7 +934,10 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
   const std::string fallbackClass = majorityClass(rows);
   runlog("autoplay session=%s rows=%zu model=%s", sessionName.c_str(),
          rows.size(), modelNote.c_str());
-  g_modeLabel = searchActor ? "AUTOPLAY: search (2-ply)"
+  // Search actor: asterisks mark an algorithm name, not a session name
+  // (user request 2026-12-26); also keeps the label within the board's
+  // top border (20 chars) so it is never truncated.
+  g_modeLabel = searchActor ? "*Search Alg*"
                              : "AUTOPLAY: " + sessionName;
 
   // AITETRIS_AUTOPLAY_TRACE=1 logs one line per piece to stderr: the
