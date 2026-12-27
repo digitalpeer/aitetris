@@ -68,7 +68,8 @@ may use the one above it, never the reverse.
 ![fig1](figs/fig1-architecture.svg)
 
 **Engine** (`src/game.{h,cpp}`) is pure logic with no I/O: a 10×18 board, the
-seven tetrominoes, a seeded random bag randomizer, classic rules and scoring
+seven tetrominoes, a seeded uniform piece sampler (no 7-bag; SPEC §3), classic
+rules and scoring
 (§7.5), and an unbounded undo stack. Every random draw flows from an explicitly
 seeded generator, so a fixed seed reproduces a run exactly — a property the whole
 experimental methodology leans on (§9).
@@ -109,7 +110,7 @@ columns:
 
 | group | columns | semantics |
 |---|---|---|
-| piece identity | `piece`, `next` | 0–6 (enum `PieceType`: I,O,T,S,Z,J,L); the 7-bag guarantees a near-uniform piece marginal (measured: 56,898–58,002 rows per piece over 400,747 golden rows) |
+| piece identity | `piece`, `next` | 0–6 (enum `PieceType`: I,O,T,S,Z,J,L); the uniform piece sampler keeps the piece marginal near-uniform (measured: 56,898–58,002 rows per piece over 400,747 golden rows) |
 | board profile | `h0..h9` | per-column stack heights at spawn |
 | board quality | `holes`, `bump` | covered-hole count; bumpiness Σ\|h[i]−h[i+1]\| |
 | outcome (not features) | `level`, `lines` | recorded for filtering/weighting only |
@@ -171,7 +172,8 @@ kept for reproducibility of that experiment.
 ### 4.1 The measured label distribution
 
 Figure 6 (computed live from `sessions/golden/training.csv`, 400,747 rows) shows
-the label space as it actually is: piece marginals near-uniform (7-bag working);
+the label space as it actually is: piece marginals near-uniform (uniform
+sampler working);
 orientation classes respecting the structural counts (O=1, I/S/Z=2, T/J/L=4);
 and two asymmetries we report honestly (§9): the I-piece's orientation classes
 run 1:2 (the teacher prefers the vertical I for wells — a real preference, not a

@@ -1,0 +1,13 @@
+#!/bin/sh
+# ./aitetris — interactive launcher with sound ON by default.
+#
+# User rule 2026-12-27: "keep music off by default unless executed by
+# ./aitetris". Every other launch path (build/aitetris directly, the test
+# suite, headless generators) stays silent; this wrapper is the one place
+# where sound defaults to on. The in-game 's' key still toggles from
+# wherever you launched.
+#
+# Start silent anyway:  AITETRIS_SOUND=0 ./aitetris ...
+: "${AITETRIS_SOUND:=1}"
+export AITETRIS_SOUND
+exec "$(dirname "$0")/build/aitetris" "$@"

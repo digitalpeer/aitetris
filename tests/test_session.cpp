@@ -6,6 +6,7 @@
 #include "game.h"
 #include "session.h"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdlib>
@@ -191,7 +192,7 @@ TEST_CASE("autoplay top score per session")
     for (const auto& info : infos2)
     {
       if (info.name == "alpha")
-        REQUIRE(info.linesPerPiece == Approx(2.0));
+        REQUIRE(info.linesPerPiece == Catch::Approx(2.0));
       else if (info.name == "beta")
         REQUIRE(info.linesPerPiece == 0.0);
     }

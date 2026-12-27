@@ -92,6 +92,22 @@ std::string g_modeLabel;
 std::string g_soundFlash;
 std::chrono::steady_clock::time_point g_soundFlashUntil{};
 
+// The 's' key (user rule 2026-12-26: sound off by default) works in every
+// interactive mode: play/train reach it through handleKey, autoplay through
+// its own key loop. Toggling on (re)starts the theme; off stops it and
+// silences SFX; a brief centred flash confirms the new state.
+void toggleSoundFromKey()
+{
+  const bool on = audio::toggle();
+  if (on)
+    audio::musicStart();
+  else
+    audio::musicStop();
+  g_soundFlash = on ? "SOUND ON" : "SOUND OFF";
+  g_soundFlashUntil =
+      std::chrono::steady_clock::now() + std::chrono::milliseconds(1500);
+}
+
 void initColors()
 {
   if (!has_colors())
@@ -370,16 +386,8 @@ bool handleKey(Game& game, int ch, bool& paused, bool& quitConfirm,
     case 's':
     {
       // Sound toggle (user rule 2026-12-26: sound is off by default).
-      // Turning on starts the theme; turning off stops it and silences
-      // SFX; a brief centred flash confirms the new state.
-      const bool on = audio::toggle();
-      if (on)
-        audio::musicStart();
-      else
-        audio::musicStop();
-      g_soundFlash = on ? "SOUND ON" : "SOUND OFF";
-      g_soundFlashUntil = std::chrono::steady_clock::now() +
-                          std::chrono::milliseconds(1500);
+      // Same helper the autoplay loop uses: one key, every mode.
+      toggleSoundFromKey();
       break;
     }
     case 'q':
@@ -1145,6 +1153,12 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
     int ch = getch();
     while (ch != ERR)
     {
+      if (ch == 's')
+      {
+        toggleSoundFromKey();  // sound toggle works in every mode
+        ch = getch();
+        continue;
+      }
       if (ch == 'q' || ch == 27)
       {
         quit = true;
