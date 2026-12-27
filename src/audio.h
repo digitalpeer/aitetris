@@ -42,14 +42,19 @@ constexpr int kRate = 22050;        // sample rate (Hz)
 constexpr int kSpcu = kRate / 10;  // samples per 16th note at 150 BPM
 constexpr double kFullScale = 32767.0;  // int16 full-scale amplitude
 
-// Korobeiniki (Tetris "type A" theme), A section: (midi, length in
-// 16ths). Best-effort arrangement from the famous contour; loops.
-// (B section / full theme: future improvement.)
+// Korobeiniki (Tetris "type A" theme): 8-bar chip arrangement — the
+// famous 4-bar phrase (A) played twice, the second time with a rising
+// cadence into the loop point (A A A A'). (B section / full 16-bar folk
+// strain: future improvement; see docs/TODO.md.)
 const int kMelody[][2] = {
     {76, 4}, {71, 2}, {72, 2}, {74, 4}, {72, 2}, {71, 2},  // E5 . B4 C5 D5 . C5 B4
     {69, 4}, {69, 2}, {72, 2}, {76, 4}, {74, 2}, {72, 2},  // A4 . A4 C5 E5 . D5 C5
     {71, 4}, {71, 2}, {72, 2}, {74, 4}, {76, 4},            // B4 . B4 C5 D5 . E5 .
     {72, 4}, {69, 4}, {69, 8},                                // C5 . A4 . A4 . .
+    {76, 4}, {71, 2}, {72, 2}, {74, 4}, {72, 2}, {71, 2},  // E5 . B4 C5 D5 . C5 B4
+    {69, 4}, {69, 2}, {72, 2}, {76, 4}, {74, 2}, {72, 2},  // A4 . A4 C5 E5 . D5 C5
+    {71, 4}, {71, 2}, {72, 2}, {74, 4}, {76, 4},            // B4 . B4 C5 D5 . E5 .
+    {72, 4}, {74, 4}, {76, 8},                                // C5 . D5 . E5 . . (rising cadence)
 };
 constexpr int kBassMidi = 45;  // A2 pedal
 
@@ -298,8 +303,10 @@ void ensureReady()
     {
       static const int kClear[] = {69, 72, 76};       // A4 C5 E5
       static const int kTetris[] = {69, 72, 76, 81};  // + A5
+      static const int kRotate[] = {88, 93};           // E6 A6: short blip
       writeSfxWav("lineclear", renderArp(kClear, 3, 900, 1400));
       writeSfxWav("tetris", renderArp(kTetris, 4, 1100, 2200));
+      writeSfxWav("rotate", renderArp(kRotate, 2, 250, 120));
       writeSfxWav("gameover", renderGlide(69, 45, 9000));
     }
   });
@@ -371,6 +378,13 @@ inline void musicStart()
 inline void lineClear(int rows)
 {
   playSfxFile(rows >= 4 ? "tetris" : "lineclear");
+}
+
+// Piece rotation: very short high blip (user request 2026-12-27: the
+// original Game Boy played a sound when changing orientation).
+inline void rotateSfx()
+{
+  playSfxFile("rotate");
 }
 
 // Game over: stop the music, play the descending glide.

@@ -63,6 +63,12 @@ int main(int argc, char** argv)
   bool accuracy = false;
   bool searchActor = false;
   bool evalActor = false;
+  // Opening-search hybrid (same env knob as the UI autoplay loop):
+  // AITETRIS_OPENING_SEARCH=N plays the first N pieces of each game
+  // with the exhaustive 2-ply search, then falls back to the tree.
+  int openingSearchN = 0;
+  if (const char* oe = std::getenv("AITETRIS_OPENING_SEARCH"))
+    openingSearchN = std::atoi(oe);
   for (int i = 1; i < argc; i++)
   {
     if (std::strcmp(argv[i], "--session") == 0 && i + 1 < argc)
@@ -382,6 +388,7 @@ int main(int argc, char** argv)
   {
     tetris::Game game(level, seedBase + static_cast<unsigned>(g));
     int spawnCount = 0;
+    int openingCount = 0;  // hybrid: pieces played under the search opening
     int goalOrient = 0;
     int goalHcol = 0;
     const auto recSpawn = game.onSpawn;
@@ -442,8 +449,11 @@ int main(int argc, char** argv)
 
         // else: cls stays "" -> invalid-prediction fallback below.
       }
-      else if (searchActor)
+      else if (searchActor ||
+               (openingSearchN > 0 && openingCount < openingSearchN))
       {
+        if (!searchActor)
+          openingCount++;
         // Built-in perfect player: exhaustive 2-ply search over every
         // legal placement, expressed in orient/hcol coordinates.
         const Placement tp = chooseBestTeacher(gm, gm.lines(), tb);
@@ -557,6 +567,10 @@ int main(int argc, char** argv)
 
   const double weightedLpp =
       totalPieces > 0 ? static_cast<double>(totalLines) / totalPieces : 0.0;
+  if (openingSearchN > 0 && !searchActor && !evalActor)
+    std::printf("opening-search hybrid: first %d pieces/game via 2-ply "
+                "search, then tree\n",
+                openingSearchN);
   std::printf(
       "---- %d games, level %d, seed %u ----\n"
       "weighted lines/piece: %.4f\n"

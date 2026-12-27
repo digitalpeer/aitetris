@@ -374,11 +374,13 @@ bool handleKey(Game& game, int ch, bool& paused, bool& quitConfirm,
       break;
     case 'a':
     case KEY_UP:
-      game.rotateCW();
+      if (game.rotateCW())
+        audio::rotateSfx();
       break;
     case 'b':
     case 'z':
-      game.rotateCCW();
+      if (game.rotateCCW())
+        audio::rotateSfx();
       break;
     case 'p':
       paused = !paused;
@@ -465,6 +467,10 @@ void playSession(Game& game, SessionRecorder* rec = nullptr)
   // via aplay. Off by default; --sound / AITETRIS_SOUND=1 / the 's'
   // key enables it (user rule 2026-12-26).
   audio::initFromEnv();
+  runlog("audio: play-loop initFromEnv enabled=%d soundEnv=%s",
+         (int)audio::enabled(),
+         std::getenv("AITETRIS_SOUND") ? std::getenv("AITETRIS_SOUND")
+                                        : "(unset)");
   audio::musicStart();
 
   // Train mode only: 'u' undoes the last locked piece (board, counters
@@ -1053,6 +1059,14 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
   int moveTries = 0;
   TieBreaker tb(12345);  // search-actor tie-break (deterministic)
 
+  // Opening-search hybrid (TODO: two-ply lookahead at play time):
+  // AITETRIS_OPENING_SEARCH=N plays the first N pieces of each game
+  // with the exhaustive 2-ply search, then falls back to the tree for
+  // the rest of the game. 0 (default) = pure tree actor.
+  const char* openingEnv = std::getenv("AITETRIS_OPENING_SEARCH");
+  const int openingSearchN = openingEnv ? std::atoi(openingEnv) : 0;
+  int openingCount = 0;  // pieces played under the hybrid, this game
+
   // Classify the currently-spawned piece and set the goal. Invalid or
   // missing classes clamp to "drop at spawn" (neutral best effort).
   auto applyGoal = [&](const Game& g)
@@ -1060,7 +1074,11 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
     FeatureRow row;
     extractSpawnFeatures(g, row);
     std::string cls;
-    if (searchActor)
+    const bool useSearch =
+        searchActor || (openingSearchN > 0 && openingCount < openingSearchN);
+    if (useSearch && !searchActor)
+      openingCount++;
+    if (useSearch)
     {
       // Built-in perfect player: exhaustive 2-ply search over every
       // legal placement; the goal is expressed in the same orient/hcol
@@ -1139,6 +1157,10 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
 
   // retro sound (experimental): same hooks as playSession.
   audio::initFromEnv();
+  runlog("audio: autoplay-loop initFromEnv enabled=%d soundEnv=%s",
+         (int)audio::enabled(),
+         std::getenv("AITETRIS_SOUND") ? std::getenv("AITETRIS_SOUND")
+                                        : "(unset)");
   audio::musicStart();
 
   bool quit = false;
@@ -1183,6 +1205,7 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
       if (--overPause == 0)
       {
         game = Game(game.startLevel());
+        openingCount = 0;  // fresh game: the hybrid applies again
         attachHooks();  // move-assignment cleared the observer hooks
         applyGoal(game);
         savedThisGame = false;
