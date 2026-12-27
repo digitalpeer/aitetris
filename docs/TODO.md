@@ -20,14 +20,13 @@ Living list. Items reference the 2026-12-25 autoplay-quality plan.
       in the build files (`-lutil`, C50_TARBALL extraction). `tools/`
       c50_probe.py and convert_c45_tree.py deleted. `AITETRIS_C45_OPTS`
       and `AITETRIS_SCHEMA` remain as the tuning knobs.
-- [ ] **Make CMake the required build** (user decision 2026-12-25). cmake
-      3.16.3 is installed on the laptop; network reaches GitHub (Catch2
-      FetchContent works). Missing package: **`libncurses-dev`** (system
-      wide-ncurses headers/libs). Until it is installed, `CMakeLists.txt`
-      falls back to the `~/ncurses-sysroot` headers (same path `build.sh`
-      uses). Once every build machine has `libncurses-dev`, retire
-      `build.sh` and make `cmake -B build && cmake --build build` the only
-      documented path (SPEC §7).
+- [ ] **Make CMake the required build** (user decision 2026-12-25).
+      cmake 3.16.3 is installed on the laptop; network reaches GitHub
+      (Catch2 FetchContent works). **`libncurses-dev` is now installed on
+      both the laptop and dp9 (2026-12-26) — blocker cleared.** Remaining:
+      retire `build.sh` and make `cmake -B build && cmake --build build`
+      the only documented path (SPEC §7), and drop the `~/ncurses-sysroot`
+      fallback from CMakeLists.txt.
 - [x] **400-case cap — pick a workaround** (RESOLVED 2026-12-25: option 3,
       native C4.5 R8 trainer, adopted as the preferred training path —
       trainC50 uses it when present; demo fallback slated for removal, see
@@ -62,13 +61,9 @@ Living list. Items reference the 2026-12-25 autoplay-quality plan.
       per-type pairs: I solid, O bordered+centre (GB rock), T dense,
       S light, Z diag-up, J diag-down, L heavy-bottom. Reference images:
       docs/refs/ (gb-01.png, gb-12.png, launchbox-gameplay.png).
-- [ ] **UI: make the entire UI ~25% larger** (user request 2026-12-26).
-      Scale up cells/panels/fonts overall by roughly a quarter; check it
-      still fits the terminal at typical sizes afterwards. OPEN: a char
-      grid cannot grow cells vertically (board is 20 rows + chrome in a
-      24-row terminal), so "25% larger" needs a decision: widen cells
-      2→3 cols (non-square), widen the panel/gutters only, or accept the
-      current footprint. Per-piece textures landed separately (below).
+- [x] **UI: make the entire UI ~25% larger** (user request 2026-12-26;
+      DROPPED 2026-12-26 at user request — do not pursue). Per-piece
+      textures landed separately (below).
 - [x] **`session list`: show last-updated date/time column** (user
       request 2026-12-26; DONE). `SessionInfo.lastModified` filled in
       `listSessions()` from the newest mtime of training.csv / model.tree
