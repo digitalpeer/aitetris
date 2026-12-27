@@ -218,7 +218,11 @@ dominates, as expected. Union 56.0 vs 57.0 baseline — neutral within
   New `learnability regret <session> <games> [seed]` reports the
   review's headline metric (teacher value of the tree's placement vs
   the teacher's best: mean/p50/p90/max regret) plus placement agreement
-  and invalid-prediction count. Bench re-verified on current master:
+  and invalid-prediction count. Baseline (golden, 20 games, seed
+  20261225): agreement 31.7%, p50 regret 0, p90 18.3, mean 11.9M —
+  the mean is dominated by ~1% of spawns where the tree's placement
+  tops out while the teacher's does not (max 999,999,863); 0 invalid
+  predictions. Bench re-verified on current master:
   57.0 pieces/game (60 games, seed 20261225, min 24 max 114), 0
   invalid predictions — no regression from these changes.
 

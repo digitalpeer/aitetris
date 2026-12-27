@@ -254,6 +254,8 @@ void regretGames(const std::string& sessionName, int games,
   for (int g = 0; g < games; g++)
   {
     tetris::Game game(0, seedBase + static_cast<unsigned>(g));
+    int spawnCount = 0;
+    game.onSpawn = [&](const tetris::Game&) { spawnCount++; };
     while (!game.isGameOver())
     {
       const int lines = game.lines();
@@ -288,25 +290,47 @@ void regretGames(const std::string& sessionName, int games,
         invalid++;
       }
 
-      tetris::Game tmp = game;
+      // Apply the tree's choice to the live game (same mechanics as
+      // collect-tree); score the pre-move board for the regret metric.
+      tetris::Game pre = game;
       int presses = 0;
       while (presses < 4 &&
-             tetris::orientClass(tmp.currentPiece(),
-                                 tmp.currentRotation()) != goalOrient)
+             tetris::orientClass(game.currentPiece(),
+                                 game.currentRotation()) != goalOrient)
       {
-        if (!tmp.rotateCW())
+        if (!game.rotateCW())
           break;
         presses++;
       }
-      moveToHcol(tmp, goalHcol);
-      const double sv =
-          placementValue(game, Placement{presses, tmp.currentCol()}, lines);
+      moveToHcol(game, goalHcol);
+      const int tcol = game.currentCol();
+      const double sv = placementValue(pre, Placement{presses, tcol}, lines);
+      const int before = spawnCount;
+      dropOne(game, spawnCount);
+      if (spawnCount == before && !game.isGameOver())
+      {
+        int guard = 0;
+        while (!game.isGameOver() && spawnCount == before && guard++ < 64)
+        {
+          if (game.flashing())
+          {
+            game.tick();
+            continue;
+          }
+
+          game.softDrop();
+        }
+      }
 
       spawns++;
+      if ((spawns % 500) == 0)
+      {
+        std::fprintf(stderr, "regret: %ld spawns, game %d\n", spawns, g);
+      }
       regretSum += tv - sv;
       teacherSum += tv;
       regrets.push_back(tv - sv);
-      if (presses == tp.presses && tmp.currentCol() == tp.col)
+      if (presses == tp.presses && tcol == tp.col)
         agree++;
     }
   }
