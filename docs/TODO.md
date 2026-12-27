@@ -4,6 +4,14 @@ Living list. Items reference the 2026-12-25 autoplay-quality plan.
 
 ## Open
 
+- [x] **Sessions cleanup** (2026-12-27, user directive): removed 15
+      experimental session dirs — dagger1, dagger1u, dagger_r1..r4,
+      evalsmirk, evalsmoke, evaltb, ga400k, gasess, golden_100k,
+      golden_big (byte-identical dup of golden), goldenmir, learn_exp.
+      All regenerable from the tools (gen_golden seed 20261225,
+      gen_dagger, gen_evaldata, mirror_augment). Kept: golden (canonical),
+      mine1/mine2 (user sessions), sessions/active pointer.
+
 - [x] **sound (music + SFX)**: added 2026-12-26 as an experiment —
       synthesized pulse-wave Korobeiniki theme + line-clear/tetris/game-over
       SFX via aplay (src/audio.h; hooks in the ui.cpp play/autoplay loops).
@@ -22,8 +30,9 @@ Living list. Items reference the 2026-12-25 autoplay-quality plan.
       monotone with no plateau (200K heldout 56.50% vs 100K 49.08%);
       bench: 57.0 pieces/game at 400K vs 41.2 at 100K (60 games, seed
       20261225, re-verified post-promotion). `sessions/golden` is now
-      the 400,747-row set; the 100K set is archived at
-      `sessions/golden_100k`.
+      the 400,747-row set; the 100K set was archived at
+      `sessions/golden_100k` (removed in the 2026-12-27 cleanup;
+      regenerable via gen_golden).
 - [x] **Remove the C5.0 demo trainer entirely** (DONE 2026-12-26).
       C4.5 R8 (`contrib/c4.5r8/R8/Src/c4.5`, uncapped) is the sole training
       path. Removed: the `c50demo` search/invocation and
