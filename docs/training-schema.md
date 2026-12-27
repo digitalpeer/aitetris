@@ -138,6 +138,11 @@ two independent C4.5 trees, one per digit; `AITETRIS_TARGET=split`):
 | joint (fixed data)    | 43.28% | 75.46% |
 | split (fixed data)    | 30.07% | 66.31% |
 
+REMOVED 2026-12-26 as a failed experiment (user directive): the joint
+tree exploits the orient↔hcol correlation that independent trees cannot
+express; split loses ~13 points heldout with no regime where it wins.
+Joint is the only target.
+
 The split loses on both axes, before and after the enumeration fix: the
 joint tree exploits orient↔hcol correlation (e.g. a vertical I only fits
 at particular hcol), which two independent trees cannot express.

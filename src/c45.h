@@ -75,7 +75,7 @@ class Predictor
 
   bool alive() const
   {
-    return c45_.loaded() && (!split_ || c45h_.loaded());
+    return c45_.loaded();
   }
 
   // Classify one row -> OH class string ("00".."39"); "" on failure.
@@ -88,10 +88,6 @@ class Predictor
   std::vector<std::string> attrs_;  // attribute names, .names order
   std::map<std::string, std::vector<int>> domains_;  // declared values
   C45Model c45_;                    // C4.5 R8 binary-tree backend
-  // Split target (AITETRIS_TARGET=split): a second tree for the hcol
-  // digit; classify() concatenates the two 1-char predictions.
-  C45Model c45h_;
-  bool split_ = false;
 };
 
 }  // namespace tetris

@@ -302,32 +302,11 @@ std::string findInPath(const std::string& name)
   return "";
 }
 
-// Two-tree target (2026-12-26 user directive: try splitting the OH label
-// into two narrower trees). AITETRIS_TARGET=split trains model_o (orient
-// digit) + model_h (hcol digit) from the SAME rows; the Predictor then
-// classifies each tree independently and concatenates the digits, so the
-// public 2-char OH class string (and every caller) is unchanged.
-bool splitTargetEnabled()
-{
-  const char* t = std::getenv("AITETRIS_TARGET");
-  return t != nullptr && std::string(t) == "split";
-}
-
 using ClassOf = std::string (*)(const FeatureRow&);
 
 std::string classOh(const FeatureRow& r)
 {
   return ohClass(r);
-}
-
-std::string classOrient(const FeatureRow& r)
-{
-  return std::to_string(r.orient);
-}
-
-std::string classHcol(const FeatureRow& r)
-{
-  return std::to_string(r.hcol);
 }
 
 }  // namespace
@@ -545,21 +524,7 @@ TrainResult trainOneModel(const C45Tools& tools, const std::vector<FeatureRow>& 
 TrainResult trainC45(const C45Tools& tools, const std::vector<FeatureRow>& rows,
                      const std::string& dir, const std::string& stem)
 {
-  if (!splitTargetEnabled())
-    return trainOneModel(tools, rows, dir, stem, classOh);
-
-  // Split target: two narrower trees from the same rows (user directive
-  // 2026-12-26). Both models see identical feature columns; only the
-  // class string differs (orient digit vs hcol digit).
-  TrainResult ro = trainOneModel(tools, rows, dir, stem + "_o", classOrient);
-  TrainResult rh = trainOneModel(tools, rows, dir, stem + "_h", classHcol);
-  TrainResult res = ro;
-  res.ok = ro.ok && rh.ok;
-  res.trainer = "c4.5r8-split";
-  res.err = ro.err.empty() ? rh.err : (ro.err.empty() ? rh.err : ro.err + " | " + rh.err);
-  res.logPath = rh.logPath.empty() ? ro.logPath : rh.logPath;
-  runlog("target 'split': two trees %s_o / %s_h", stem.c_str(), stem.c_str());
-  return res;
+  return trainOneModel(tools, rows, dir, stem, classOh);
 }
 
 void dumpRules(const std::string& rulesPath, std::ostream& out)
@@ -629,12 +594,8 @@ Predictor::Predictor(const C45Tools&, const std::string& dir, const std::string&
   // of truth): skip comment lines, then the first content line is the
   // class-value list, the rest are "name: values" attribute lines.
   // Discrete value lists are kept for out-of-domain clamping (valueFor).
-  // Split target: the orient tree's .names supplies the attribute list
-  // (identical schema for both trees); the hcol tree is loaded alongside.
-  split_ = splitTargetEnabled();
-  const std::string stemO = split_ ? stem + "_o" : stem;
   {
-    std::ifstream in(dir + "/" + stemO + ".names");
+    std::ifstream in(dir + "/" + stem + ".names");
     std::string line;
     bool first = true;
     while (std::getline(in, line))
@@ -682,10 +643,8 @@ Predictor::Predictor(const C45Tools&, const std::string& dir, const std::string&
 
   if (attrs_.empty()) return;
 
-  if (!c45_.load(dir, stemO))
+  if (!c45_.load(dir, stem))
     markDead("c4.5 model load failed");
-  if (split_ && !c45h_.load(dir, stem + "_h"))
-    markDead("c4.5 hcol model load failed");
 }
 
 Predictor::~Predictor() = default;
@@ -712,15 +671,6 @@ std::string Predictor::classify(const FeatureRow& row)
     }
 
     vals.push_back(std::move(v));
-  }
-
-  if (split_)
-  {
-    const std::string o = c45_.classify(vals);
-    const std::string h = c45h_.classify(vals);
-    if (o.empty() || h.empty())
-      return "";
-    return o + h;
   }
 
   return c45_.classify(vals);

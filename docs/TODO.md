@@ -118,7 +118,8 @@ slide-then-rotate reachability):
       labeler's choice; periodically retrain on the accumulated mismatch
       set instead of the whole CSV (cheap targeted correction).
 - [x] **Per-orientation-class trees / two-tree target** (MEASURED
-      2026-12-26, rejected): split the joint OH label into two C4.5
+      2026-12-26, rejected; code REMOVED 2026-12-26 per user directive
+      — failed experiment): split the joint OH label into two C4.5
       trees (orient digit + hcol digit, `AITETRIS_TARGET=split`);
       heldout 30.07% vs joint 43.28% on fixed data (33.49 vs 40.42 on
       pre-fix data). The joint tree exploits orient↔hcol correlation
