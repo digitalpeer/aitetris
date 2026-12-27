@@ -137,6 +137,47 @@ TEST_CASE("active session, list, delete")
   REQUIRE_FALSE(tetris::sessionExists("beta"));
 }
 
+TEST_CASE("autoplay top score per session")
+{
+  setenv("AITETRIS_SESSIONS", freshRoot("topscore").c_str(), 1);
+
+  tetris::ensureSession("alpha");
+  tetris::ensureSession("beta");
+
+  // No autoplay yet: -1 sentinel everywhere.
+  REQUIRE(tetris::topScore("alpha") == -1);
+  {
+    auto infos = tetris::listSessions();
+    REQUIRE(infos.size() == 2);
+    for (const auto& info : infos)
+      REQUIRE(info.topScore == -1);
+  }
+
+  // noteTopScore keeps the historical maximum.
+  tetris::noteTopScore("alpha", 100);
+  REQUIRE(tetris::topScore("alpha") == 100);
+  tetris::noteTopScore("alpha", 50);  // lower score: no regression
+  REQUIRE(tetris::topScore("alpha") == 100);
+  tetris::noteTopScore("alpha", 250);
+  REQUIRE(tetris::topScore("alpha") == 250);
+
+  // Invalid names are ignored, not crashed on.
+  tetris::noteTopScore("", 999);
+  tetris::noteTopScore("../evil", 999);
+  REQUIRE(tetris::topScore("") == -1);
+
+  // listSessions surfaces the per-session top score.
+  auto infos = tetris::listSessions();
+  REQUIRE(infos.size() == 2);
+  for (const auto& info : infos)
+  {
+    if (info.name == "alpha")
+      REQUIRE(info.topScore == 250);
+    else if (info.name == "beta")
+      REQUIRE(info.topScore == -1);
+  }
+}
+
 TEST_CASE("recorder appends one row per locked piece")
 {
   setenv("AITETRIS_SESSIONS", freshRoot("rec").c_str(), 1);

@@ -6,6 +6,7 @@
 #include "session.h"
 #include "ui.h"
 
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -287,8 +288,16 @@ int main(int argc, char** argv)
       }
 
       for (const auto& info : infos)
-        std::printf("%s%-16s %8zu rows  %s\n", info.active ? "*" : " ",
-                    info.name.c_str(), info.rows, info.lastModified.c_str());
+      {
+        char top[32];
+        if (info.topScore >= 0)
+          std::snprintf(top, sizeof(top), "%lld", info.topScore);
+        else
+          std::snprintf(top, sizeof(top), "-");
+        std::printf("%s%-16s %8zu rows  top %10s  %s\n",
+                    info.active ? "*" : " ", info.name.c_str(), info.rows,
+                    top, info.lastModified.c_str());
+      }
       return 0;
     }
 

@@ -432,6 +432,18 @@ void saveScoreHistory(const Game& game, const char* playerType = "human")
   hist.save(path);
 }
 
+// Record the session's historical top autoplay score
+// (sessions/<name>/top-score; user request 2026-12-26: `session list`
+// shows each session's best-ever autoplay score). Suppressed by
+// AITETRIS_NO_SAVE=1, same as the global score history. No-op when the
+// run has no session (--actor search plays without one).
+void noteAutoplayTopScore(const std::string& sessionName, const Game& game)
+{
+  if (std::getenv("AITETRIS_NO_SAVE"))
+    return;
+  noteTopScore(sessionName, game.score());
+}
+
 // Interactive play loop; assumes the terminal is already initialised.
 // Returns when the player quits (q/Esc + y at the prompt).
 // rec != nullptr: training-record mode — every locked piece appends a
@@ -1123,6 +1135,7 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
       if (!savedThisGame)
       {
         saveScoreHistory(game, "autoplay");
+        noteAutoplayTopScore(sessionName, game);
         savedThisGame = true;
       }
 
@@ -1209,7 +1222,10 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
   }
 
   if (!savedThisGame)
+  {
     saveScoreHistory(game, "autoplay");
+    noteAutoplayTopScore(sessionName, game);
+  }
   g_modeLabel.clear();
   audio::musicStop();
   endwin();

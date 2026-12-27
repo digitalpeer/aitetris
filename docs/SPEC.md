@@ -242,12 +242,14 @@ sessions/
   <name>/
     training.csv             ← rows: piece,next,h0..h9,holes,bump,level,orient,hcol,lines
     rules.txt                ← dumped after training (human-readable, via C5.0 `report`)
+    top-score                ← historical top autoplay score (one integer)
 ```
 
 - **Commands:**
   - `aitetris session new <name>` — create empty set, make it active.
   - `aitetris session use <name>` — switch active set.
-  - `aitetris session list` — show sets with row counts and active marker.
+  - `aitetris session list` — show sets with row counts, historical top
+    autoplay score, last-modified stamp and active marker.
   - `aitetris session delete <name>` — remove a set (refuses if it is the
     active set unless `--force`, in which case active resets to none).
   - `aitetris session retrain <name>` — (re)build `rules.txt` from CSV.

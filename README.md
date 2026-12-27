@@ -185,7 +185,7 @@ What that means in practice:
 ```sh
 ./build/aitetris session new mydata        # create + activate
 ./build/aitetris session use mydata        # activate existing
-./build/aitetris session list              # rows + last-modified per session
+./build/aitetris session list              # rows + top autoplay score + last-modified per session
 ./build/aitetris session delete mydata     # --force to delete the active set
 ./build/aitetris session retrain mydata    # retrain the model from current rows
 ```
@@ -222,7 +222,7 @@ Every game-over is appended to `~/.aitetris/scores.json`
 ```sh
 ./build/aitetris session new mydata        # create + activate a dataset
 ./build/aitetris session use mydata        # switch back to it later
-./build/aitetris session list              # rows + last-modified per session
+./build/aitetris session list              # rows + top autoplay score + last-modified per session
 ./build/aitetris session retrain mydata    # retrain the tree from current rows
 ./build/aitetris session delete mydata --force
 ```

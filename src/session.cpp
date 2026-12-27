@@ -134,6 +134,11 @@ std::string rulesTxtPath(const std::string& name)
   return join(sessionDir(name), "rules.txt");
 }
 
+std::string topScorePath(const std::string& name)
+{
+  return join(sessionDir(name), "top-score");
+}
+
 void ensureSession(const std::string& name)
 {
   if (!isValidSessionName(name)) return;
@@ -190,6 +195,26 @@ std::vector<FeatureRow> loadTrainingRows(const std::string& name)
   return rows;
 }
 
+long long topScore(const std::string& name)
+{
+  if (!isValidSessionName(name)) return -1;
+  std::ifstream in(topScorePath(name));
+  long long value = -1;
+  // Scores are never negative; anything missing/corrupt reads as -1.
+  if (in >> value && value >= 0) return value;
+  return -1;
+}
+
+void noteTopScore(const std::string& name, long long score)
+{
+  if (!isValidSessionName(name)) return;
+  const long long current = topScore(name);
+  if (current >= 0 && score <= current) return;  // keep the maximum
+  ensureSession(name);
+  std::ofstream out(topScorePath(name), std::ios::trunc);
+  if (out) out << score << "\n";
+}
+
 std::vector<SessionInfo> listSessions()
 {
   std::vector<SessionInfo> out;
@@ -205,6 +230,7 @@ std::vector<SessionInfo> listSessions()
     SessionInfo info;
     info.name = name;
     info.active = (name == active);
+    info.topScore = topScore(name);  // -1 when never autoplayed
     // Last-activity stamp: newest mtime of training.csv / model.tree.
     {
       time_t mt = 0;

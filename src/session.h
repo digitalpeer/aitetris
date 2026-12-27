@@ -5,6 +5,8 @@
 //     active                  ← one line: name of the active session
 //     <name>/training.csv     ← rows: piece,next,h0..h9,holes,bump,level,orient,hcol,lines
 //     <name>/rules.txt        ← dumped after training (see c45.h)
+//     <name>/top-score        ← historical top autoplay score (one integer)
+
 #ifndef TETRIS_SESSION_H
 #define TETRIS_SESSION_H
 
@@ -34,6 +36,7 @@ void setActiveSession(const std::string& name);
 std::string sessionDir(const std::string& name);
 std::string trainingCsvPath(const std::string& name);
 std::string rulesTxtPath(const std::string& name);
+std::string topScorePath(const std::string& name);
 
 // Create sessions/<name> (and parent dirs) if missing.
 void ensureSession(const std::string& name);
@@ -47,6 +50,16 @@ void appendTrainingRow(const std::string& name, const FeatureRow& row);
 // dataset). False when the session has no rows or the file is unwritable.
 bool truncateLastTrainingRow(const std::string& name);
 
+// Historical top autoplay score for a session: the best score any
+// autoplay run has reached with this session's model. -1 when the
+// session has never recorded one (top-score file missing/corrupt).
+long long topScore(const std::string& name);
+
+// Record an autoplay score, keeping the historical maximum. Best-effort:
+// no-ops on invalid names, silent on write failure. The AITETRIS_NO_SAVE=1
+// suppression policy lives with the caller (see ui.cpp), not here.
+void noteTopScore(const std::string& name, long long score);
+
 // Load all parseable rows of a session ("" when missing/corrupt rows
 // are skipped line-by-line).
 std::vector<FeatureRow> loadTrainingRows(const std::string& name);
@@ -56,6 +69,9 @@ struct SessionInfo
   std::string name;
   std::size_t rows = 0;
   bool active = false;
+  // Best score achieved by any autoplay run against this session's
+  // model; -1 when none recorded yet.
+  long long topScore = -1;
   // Local-time "YYYY-MM-DD HH:MM" of the newest of training.csv /
   // model.tree (empty when neither exists yet).
   std::string lastModified;

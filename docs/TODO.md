@@ -83,6 +83,12 @@ Living list. Items reference the 2026-12-25 autoplay-quality plan.
       `listSessions()` from the newest mtime of training.csv / model.tree
       ("YYYY-MM-DD HH:MM" local), rendered by `session list` in
       src/main.cpp.
+- [x] **`session list`: historical top autoplay score per session**
+      (user request 2026-12-27; DONE). `sessions/<name>/top-score` keeps
+      the best score any autoplay run reached (written from the autoplay
+      game-over/quit paths in runAutoplayLoop, suppressed by
+      AITETRIS_NO_SAVE=1 like the global score history); rendered as a
+      column by `session list` in src/main.cpp.
 - [x] **Autoplay: instant placement + loading progress bar** (DONE).
       Autoplay no longer animates the horizontal slide frame-by-frame
       (that strobe read as an I-piece twitch); each piece is rotated and
