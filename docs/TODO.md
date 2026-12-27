@@ -89,6 +89,13 @@ Living list. Items reference the 2026-12-25 autoplay-quality plan.
       game-over/quit paths in runAutoplayLoop, suppressed by
       AITETRIS_NO_SAVE=1 like the global score history); rendered as a
       column by `session list` in src/main.cpp.
+- [x] **Training progress bar: block shapes** (user request 2026-12-27;
+      DONE). The autoplay loading bar no longer uses ASCII `#`/`.`:
+      completed cells render as full blocks (█), the leading fractional
+      cell as an eighth-granularity left block (▏▎▍▌▋▊▉) for smooth
+      sub-character progress, and the remaining track as light shade (░).
+      UTF-8 block glyphs pass through ncurses unchanged in a UTF-8 locale
+      (same glyph path the piece textures use).
 - [x] **Autoplay: instant placement + loading progress bar** (DONE).
       Autoplay no longer animates the horizontal slide frame-by-frame
       (that strobe read as an I-piece twitch); each piece is rotated and

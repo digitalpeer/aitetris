@@ -809,9 +809,45 @@ void drawLoadProgress(size_t cases, double elapsedMs, double estMs, bool done,
   const double frac =
       done ? 1.0 : (estMs > 0 ? std::min(0.99, elapsedMs / estMs) : 0.0);
   const int barW = w - 8;
-  const int fill = (int)(frac * barW);
-  std::string bar(fill, '#');
-  bar.append(barW - fill, '.');
+  // Real block shapes (user request 2026-12-27): full blocks for
+  // completed cells, an eighth-granularity left block for the leading
+  // fractional cell (smooth sub-character progress), light shade for the
+  // remaining track. UTF-8 bytes pass through ncurses unchanged in a
+  // UTF-8 locale — the same glyph path the piece textures use.
+  static const char* const kLeftBlocks[7] = {
+      "\u258F",  // ▏ one eighth
+      "\u258E",  // ▎ one quarter
+      "\u258D",  // ▍ three eighths
+      "\u258C",  // ▌ one half
+      "\u258B",  // ▋ five eighths
+      "\u258A",  // ▊ three quarters
+      "\u2589",  // ▉ seven eighths
+  };
+  const double filled = frac * barW;
+  int full = (int)filled;
+  if (full > barW)
+    full = barW;
+  int eighths = (int)((filled - full) * 8.0 + 0.5);
+  if (eighths >= 8)  // fraction rounds up into a whole cell
+  {
+    ++full;
+    eighths = 0;
+  }
+  std::string bar;
+  bar.reserve((size_t)barW * 3);
+  int cells = full;
+  for (int i = 0; i < full; ++i)
+    bar += "\u2588";  // █ full block
+  if (eighths > 0 && cells < barW)
+  {
+    bar += kLeftBlocks[eighths - 1];
+    ++cells;
+  }
+  while (cells < barW)
+  {
+    bar += "\u2591";  // ░ light shade track
+    ++cells;
+  }
   mvprintw(y, x, "Training C4.5 on %zu cases", cases);
   clrtoeol();
   mvprintw(y + 1, x, "[%s] %3d%%", bar.c_str(), (int)(frac * 100));
