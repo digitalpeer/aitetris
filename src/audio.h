@@ -12,6 +12,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <csignal>
 #include <cstdint>
@@ -38,6 +39,7 @@ namespace
 {
 constexpr int kRate = 22050;        // sample rate (Hz)
 constexpr int kSpcu = kRate / 10;  // samples per 16th note at 150 BPM
+constexpr double kFullScale = 32767.0;  // int16 full-scale amplitude
 
 // Korobeiniki (Tetris "type A" theme), A section: (midi, length in
 // 16ths). Best-effort arrangement from the famous contour; loops.
@@ -106,8 +108,8 @@ std::vector<int16_t> renderTheme()
       for (size_t i = 0; i < n; i++)
       {
         double env = noteEnvelope(i, n);
-        out[pos + i] = static_cast<int16_t>(
-            clamp16(0.45 * env * pulseSample(std::fmod(phase, 1.0), 0.25)));
+        out[pos + i] = static_cast<int16_t>(clamp16(
+            0.45 * kFullScale * env * pulseSample(std::fmod(phase, 1.0), 0.25)));
         phase += inc;
       }
     }
@@ -120,8 +122,22 @@ std::vector<int16_t> renderTheme()
   for (size_t i = 0; i < out.size(); i++)
   {
     double b = 0.28 * pulseSample(std::fmod(bphase, 1.0), 0.125);
-    out[i] = static_cast<int16_t>(clamp16(out[i] + b * 32767.0));
+    out[i] = static_cast<int16_t>(clamp16(out[i] + b * kFullScale));
     bphase += binc;
+  }
+
+  // Gentle one-pole low-pass to tame square-wave aliasing buzz. Raise
+  // kLpCutoffHz toward 11000 for a brighter, harsher GB edge.
+  {
+    constexpr double kPi = 3.14159265358979323846;
+    constexpr double kLpCutoffHz = 3500.0;
+    const double a = 1.0 - std::exp(-2.0 * kPi * kLpCutoffHz / kRate);
+    double y = 0.0;
+    for (auto& s : out)
+    {
+      y += a * (s / kFullScale - y);
+      s = static_cast<int16_t>(clamp16(y * kFullScale));
+    }
   }
   return out;
 }
@@ -143,8 +159,8 @@ std::vector<int16_t> renderArp(const int* notes, int count,
     {
       double env = noteEnvelope(static_cast<size_t>(i),
                                 static_cast<size_t>(noteSamples));
-      out.push_back(static_cast<int16_t>(
-          clamp16(0.5 * env * pulseSample(std::fmod(phase, 1.0), 0.25))));
+      out.push_back(static_cast<int16_t>(clamp16(
+          0.5 * kFullScale * env * pulseSample(std::fmod(phase, 1.0), 0.25))));
       phase += inc;
     }
   }
@@ -156,8 +172,8 @@ std::vector<int16_t> renderArp(const int* notes, int count,
   for (int i = 0; i < tailSamples; i++)
   {
     double env = 1.0 - static_cast<double>(i) / tailSamples;
-    out.push_back(static_cast<int16_t>(
-        clamp16(0.5 * env * env * pulseSample(std::fmod(phase, 1.0), 0.25))));
+    out.push_back(static_cast<int16_t>(clamp16(
+        0.5 * kFullScale * env * env * pulseSample(std::fmod(phase, 1.0), 0.25))));
     phase += inc;
   }
   return out;
@@ -175,8 +191,8 @@ std::vector<int16_t> renderGlide(int fromMidi, int toMidi, int samples)
     double t = static_cast<double>(i) / samples;
     double freq = f0 * std::pow(f1 / f0, t);  // log sweep
     double env = 1.0 - 0.7 * t;
-    out.push_back(static_cast<int16_t>(
-        clamp16(0.5 * env * pulseSample(std::fmod(phase, 1.0), 0.25))));
+    out.push_back(static_cast<int16_t>(clamp16(
+        0.5 * kFullScale * env * pulseSample(std::fmod(phase, 1.0), 0.25))));
     phase += freq / kRate;
   }
   return out;
@@ -204,20 +220,26 @@ void writeWavHeaderTo(FILE* f, size_t sampleCount)
   fwrite(&dataSize, 4, 1, f);
 }
 
-// Music thread: streams the looping theme into `aplay -q -` via a pipe.
-// Paced by 200 ms chunks; ends when g_musicRun clears.
+// Music thread: streams the looping theme to aplay as raw PCM. Raw (not
+// WAV): a WAV header declares a fixed data size and aplay would stop after
+// one 6.4 s theme. aplay's stdout/stderr are redirected to /dev/null so its
+// messages never land on the ncurses screen. Paced against an absolute
+// deadline (not a relative sleep) so the writer stays locked to real time
+// and the ALSA buffer never starves. Ends when g_musicRun clears.
 void musicLoop()
 {
-  FILE* p = popen("aplay -q -", "w");
+  std::string cmd = "aplay -q -t raw -r " + std::to_string(kRate) +
+                    " -c 1 -f s16_le - >/dev/null 2>&1";
+  FILE* p = popen(cmd.c_str(), "w");
   if (p == nullptr)
   {
     g_musicRun = false;
     return;
   }
   std::vector<int16_t> theme = renderTheme();
-  writeWavHeaderTo(p, theme.size());
   const size_t chunk = kRate / 5;  // 200 ms
   size_t pos = 0;
+  auto next = std::chrono::steady_clock::now();
   while (g_musicRun)
   {
     std::vector<int16_t> buf(chunk);
@@ -230,11 +252,10 @@ void musicLoop()
     fflush(p);
     if (ferror(p))
       break;
-    struct timespec ts;
-    ts.tv_sec = 0;
-    ts.tv_nsec = 200 * 1000 * 1000;
-    nanosleep(&ts, nullptr);
+    next += std::chrono::milliseconds(200);
+    std::this_thread::sleep_until(next);
   }
+  g_musicRun = false;  // keep state consistent for the next musicStart()
   pclose(p);
 }
 
@@ -313,6 +334,8 @@ inline void playSfxFile(const char* name)
 inline void musicStop()
 {
   g_musicRun = false;
+  if (g_musicThread.joinable())
+    g_musicThread.join();  // latency <= one 200 ms chunk
 }
 
 inline void musicStart()
@@ -321,8 +344,9 @@ inline void musicStart()
     return;
   if (g_musicRun.exchange(true))
     return;  // already running
+  if (g_musicThread.joinable())
+    g_musicThread.join();  // reap a thread that ended on its own
   g_musicThread = std::thread(musicLoop);
-  g_musicThread.detach();
 }
 
 // rows >= 4 plays the bigger tetris arpeggio.
