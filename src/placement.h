@@ -12,6 +12,7 @@
 
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <limits>
 #include <random>
 #include <sstream>
@@ -27,22 +28,55 @@
 struct TieBreaker
 {
   std::mt19937 rng;
+  long long bestKey = 0;
+
   explicit TieBreaker(unsigned seed) : rng(seed)
   {
   }
 
+  // 0 = reservoir (default): uniform over exact ties, deterministic for a
+  // fixed seed. 1 = lex (AITETRIS_TIEBREAK=lex): deterministic canonical
+  // total order over placements (no seed argument needed). A/B measured
+  // 2026-12-26 (50K-row gen_golden, seed 12345, both policies): orient
+  // and hcol label histograms are identical within noise, so the tie-break
+  // policy is not a data lever; reservoir stays default and lex exists
+  // for seed-free reproducibility / A/B experiments.
+  static int policy()
+  {
+    static const int p = []() {
+      const char* e = std::getenv("AITETRIS_TIEBREAK");
+      return (e != nullptr && std::strcmp(e, "lex") == 0) ? 1 : 0;
+    }();
+    return p;
+  }
+
   // Returns true when `score` should replace the current best.
-  bool better(double score, double bestScore, int& tieCount)
+  // `orderKey` gives placements a total order (e.g. presses*width+col);
+  // only the lex policy uses it.
+  bool better(double score, double bestScore, int& tieCount,
+              long long orderKey = 0)
   {
     if (score > bestScore)
     {
       tieCount = 1;
+      bestKey = orderKey;
       return true;
     }
 
     if (score == bestScore)
     {
       tieCount++;
+      if (policy() == 1)
+      {
+        if (orderKey < bestKey)
+        {
+          bestKey = orderKey;
+          return true;
+        }
+
+        return false;
+      }
+
       std::uniform_int_distribution<int> pick(0, tieCount - 1);
       return pick(rng) == 0;
     }
@@ -293,7 +327,9 @@ inline Placement chooseBestTeacher(const tetris::Game& game, int linesAtStart,
     {
       const double s =
           placementValue(game, Placement{st.first, col}, linesAtStart);
-      if (tb.better(s, bestScore, tieCount))
+      if (tb.better(s, bestScore, tieCount,
+                    static_cast<long long>(st.first) * tetris::kBoardWidth +
+                        col))
       {
         bestScore = s;
         best = Placement{st.first, col};

@@ -49,7 +49,9 @@ Placement chooseBest(const tetris::Game& game, int linesAtStart,
     {
       const double s = placementValue(game, Placement{st.first, col},
                                       linesAtStart);
-      if (tb.better(s, bestScore, tieCount))
+      if (tb.better(s, bestScore, tieCount,
+                    static_cast<long long>(st.first) * tetris::kBoardWidth +
+                        col))
       {
         bestScore = s;
         best = Placement{st.first, col};

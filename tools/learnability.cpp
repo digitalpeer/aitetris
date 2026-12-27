@@ -220,11 +220,131 @@ std::vector<tetris::FeatureRow> readCsv(const std::string& path)
 
 }  // namespace
 
+// regret <session> <games> [seed] — external-review headline metric:
+// play with the session's tree actor and, per spawn, compare the teacher
+// value of the tree's placement against the teacher's best placement.
+// Reports agreement (exact placement match) and regret (value gap), so a
+// tree that matches the teacher on value but not on placement is not
+// mistaken for a worse one.
+void regretGames(const std::string& sessionName, int games,
+                 unsigned seedBase)
+{
+  tetris::C45Tools tools;
+  std::string toolsErr;
+  if (!tetris::findC45Tools(tools, toolsErr))
+  {
+    std::fprintf(stderr, "regret: %s\n", toolsErr.c_str());
+    return;
+  }
+
+  tetris::Predictor predictor(tools, tetris::sessionDir(sessionName),
+                              "model");
+  if (!predictor.alive())
+  {
+    std::fprintf(stderr, "regret: no usable model for %s\n",
+                 sessionName.c_str());
+    return;
+  }
+
+  TieBreaker tb(seedBase);
+  long spawns = 0, agree = 0, invalid = 0;
+  double regretSum = 0, teacherSum = 0;
+  std::vector<double> regrets;
+
+  for (int g = 0; g < games; g++)
+  {
+    tetris::Game game(0, seedBase + static_cast<unsigned>(g));
+    while (!game.isGameOver())
+    {
+      const int lines = game.lines();
+      const Placement tp = chooseBestTeacher(game, lines, tb);
+      const double tv = placementValue(game, tp, lines);
+
+      // The tree's choice, derived from its predicted (orient, hcol)
+      // exactly like collect-tree does; invalid predictions fall back to
+      // the teacher label (as in play).
+      tetris::FeatureRow row;
+      tetris::extractSpawnFeatures(game, row);
+      const int tRot = rotationAfterPresses(game, tp.presses);
+      int goalOrient = tetris::orientClass(game.currentPiece(), tRot);
+      int goalHcol = tetris::leftEdgeColumn(game.currentPiece(), tp.col,
+                                            tRot);
+      const std::string cls = predictor.classify(row);
+      if (cls.size() == 2)
+      {
+        const int a = cls[0] - '0';
+        const int b = cls[1] - '0';
+        if (a >= 0 && a < tetris::numOrientClasses(game.currentPiece()))
+          goalOrient = a;
+        else
+          invalid++;
+        if (b >= 0 && b < tetris::kBoardWidth)
+          goalHcol = b;
+        else
+          invalid++;
+      }
+      else
+      {
+        invalid++;
+      }
+
+      tetris::Game tmp = game;
+      int presses = 0;
+      while (presses < 4 &&
+             tetris::orientClass(tmp.currentPiece(),
+                                 tmp.currentRotation()) != goalOrient)
+      {
+        if (!tmp.rotateCW())
+          break;
+        presses++;
+      }
+      moveToHcol(tmp, goalHcol);
+      const double sv =
+          placementValue(game, Placement{presses, tmp.currentCol()}, lines);
+
+      spawns++;
+      regretSum += tv - sv;
+      teacherSum += tv;
+      regrets.push_back(tv - sv);
+      if (presses == tp.presses && tmp.currentCol() == tp.col)
+        agree++;
+    }
+  }
+
+  std::sort(regrets.begin(), regrets.end());
+  const auto pct = [&regrets](double q) {
+    if (regrets.empty())
+      return 0.0;
+    return regrets[static_cast<size_t>(q * (regrets.size() - 1))];
+  };
+  std::fprintf(stdout,
+               "regret: session=%s games=%d spawns=%ld agree=%ld (%.1f%%) "
+               "invalid=%ld meanRegret=%.4f p50=%.4f p90=%.4f maxRegret=%.4f "
+               "meanTeacherValue=%.4f\n",
+               sessionName.c_str(), games, spawns, agree,
+               spawns ? 100.0 * static_cast<double>(agree) / spawns : 0.0,
+               invalid, spawns ? regretSum / spawns : 0.0, pct(0.5), pct(0.9),
+               regrets.empty() ? 0.0 : regrets.back(),
+               spawns ? teacherSum / spawns : 0.0);
+}
+
 int main(int argc, char** argv)
 {
   if (const char* plyEnv = std::getenv("AITETRIS_TEACHER_PLY"))
     g_teacherPly = std::atoi(plyEnv);
   const std::string mode = argc > 1 ? argv[1] : "";
+  if (mode == "regret")
+  {
+    const std::string session = argc > 2 ? argv[2] : "golden";
+    const int games = argc > 3 ? std::atoi(argv[3]) : 20;
+    const unsigned seed = argc > 4
+                             ? static_cast<unsigned>(
+                                   std::strtoul(argv[4], nullptr, 10))
+                             : 777003u;
+    regretGames(session, games, seed);
+    return 0;
+  }
+
   if (mode == "collect-teacher")
   {
     const std::string session = argc > 2 ? argv[2] : "golden";

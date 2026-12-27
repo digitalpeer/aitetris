@@ -107,15 +107,19 @@ slide-then-rotate reachability):
       and pick the argmax of tree-scored boards. Keeps "tree is the
       brains" while matching the standard Tetris-AI formulation.
 - [ ] **Pruning sweep** (`-c`/`-m` via AITETRIS_C45_OPTS; defaults are
-      -c 25 -m 2) measured with splithalf AND bench lines/piece; margin-
-      aware labels (teacher-best minus second-best) and a deterministic
-      canonical tie-break; report regret (teacher value of the tree's move
-      vs the teacher's) as the headline metric, not just OH agreement.
-- [ ] **DAgger aggregation**: gen_dagger exists but has never been run;
-      aggregate teacher-labelled rows from tree-actor trajectories and
-      train on the union (fixes behavior-cloning covariate shift).
-- [ ] **Teacher weight search**: GA / grid over AITETRIS_EVAL_W weights
-      (lines, holes, bump, sumH, maxH) against bench lines/piece.
+      -c 25 -m 2) measured with splithalf AND bench lines/piece;
+      margin-aware labels (teacher-best minus second-best) — still open:
+      needs weighted-instance support in the C4.5 R8 trainer or a schema
+      change. DONE 2026-12-26: deterministic canonical tie-break A/B'd
+      (AITETRIS_TIEBREAK=lex vs reservoir: identical orient/hcol label
+      histograms, see Done section) and regret headline metric implemented
+      as `learnability regret`.
+- [x] **DAgger aggregation** (RUN 2026-12-26: four gen_dagger rounds;
+      union 450,951 rows benches −1.8% vs baseline, on-policy-only 28.2 —
+      see Done section §4).
+- [x] **Teacher weight search** (RUN 2026-12-26: (1+6)-ES pilot +30% on
+      the 50K regime but −13% at production scale — rejected, see Done
+      section §3).
 - [ ] **Mirror augmentation**: flip h0..h9 + mirror hcol (remap orient
       for chiral pieces) to double the data and teach the symmetry.
 - [ ] **Slide-then-rotate reachability**: the teacher only rotates-then-
@@ -201,8 +205,26 @@ dominates, as expected. Union 56.0 vs 57.0 baseline — neutral within
   chirality symmetry; a fixed-size (400K) mirrored control would
   decompose the two effects — backlog.
 
+- **§2 tie-break A/B + regret metric** (2026-12-26, second pass): the
+  review asked for a deterministic canonical tie-break and regret as the
+  headline metric. `TieBreaker` gained an order-key argument and an
+  `AITETRIS_TIEBREAK=lex` policy (deterministic lexicographic total
+  order over (presses, col)); all labelers pass the key. A/B measured
+  (50K-row gen_golden, seed 12345, both policies): orient and hcol label
+  histograms are identical within noise (orient 0: 20,828 lex vs 20,148
+  reservoir; hcol 0: 9,118 vs 8,847; hcol 9: 1,276 vs 1,279) — the
+  tie-break policy is **not** a data lever, so reservoir stays default
+  and lex is kept for seed-free reproducibility / A/B experiments.
+  New `learnability regret <session> <games> [seed]` reports the
+  review's headline metric (teacher value of the tree's placement vs
+  the teacher's best: mean/p50/p90/max regret) plus placement agreement
+  and invalid-prediction count. Bench re-verified on current master:
+  57.0 pieces/game (60 games, seed 20261225, min 24 max 114), 0
+  invalid predictions — no regression from these changes.
+
 Backlog added by this review round: bagging K trees (bootstrap resamples
-+ vote), margin-weighted label rows, regret as headline metric,
++ vote), margin-weighted label rows (regret headline metric
+implemented 2026-12-26, see above),
 evaluator-side features (per-column hole depth, row transitions),
 evaltb invalid-prediction class format, mirror size/symmetry
 decomposition control.
