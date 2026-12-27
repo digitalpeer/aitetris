@@ -1,0 +1,342 @@
+// src/audio.h — Game-Boy-style sound: synthesized pulse-wave music and
+// SFX, played through aplay (ALSA). Header-only by design: C++17 inline
+// variables give the whole program one shared audio state without
+// touching the build files. Everything is generated at runtime — no
+// audio assets, no new library dependencies.
+//
+// Toggle: AITETRIS_SOUND=0 disables all sound. The music is the
+// Korobeiniki (Tetris "type A") theme arranged as GB pulse waves
+// (melody + A2 pedal bass); SFX are square-wave arpeggios (line
+// clear / tetris) and a descending glide (game over). Revert = delete
+// this file and the audio:: hooks in ui.cpp.
+#pragma once
+
+#include <atomic>
+#include <cmath>
+#include <csignal>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace tetris
+{
+namespace audio
+{
+// ---- shared state (inline => one instance program-wide) ----
+inline bool g_enabled = false;
+inline bool g_aplayMissing = false;
+inline std::atomic<bool> g_musicRun{false};
+inline std::thread g_musicThread;
+
+namespace
+{
+constexpr int kRate = 22050;        // sample rate (Hz)
+constexpr int kSpcu = kRate / 10;  // samples per 16th note at 150 BPM
+
+// Korobeiniki (Tetris "type A" theme), A section: (midi, length in
+// 16ths). Best-effort arrangement from the famous contour; loops.
+// (B section / full theme: future improvement.)
+const int kMelody[][2] = {
+    {76, 4}, {71, 2}, {72, 2}, {74, 4}, {72, 2}, {71, 2},  // E5 . B4 C5 D5 . C5 B4
+    {69, 4}, {69, 2}, {72, 2}, {76, 4}, {74, 2}, {72, 2},  // A4 . A4 C5 E5 . D5 C5
+    {71, 4}, {71, 2}, {72, 2}, {74, 4}, {76, 4},            // B4 . B4 C5 D5 . E5 .
+    {72, 4}, {69, 4}, {69, 8},                                // C5 . A4 . A4 . .
+};
+constexpr int kBassMidi = 45;  // A2 pedal
+
+double noteFreq(int midi)
+{
+  return 440.0 * std::pow(2.0, (midi - 69) / 12.0);
+}
+
+// Pulse-wave sample (GB APU style); phase in [0,1), duty in (0,1].
+double pulseSample(double phase, double duty)
+{
+  return phase < duty ? 1.0 : -1.0;
+}
+
+int clamp16(double v)
+{
+  if (v > 32767.0)
+    return 32767;
+  if (v < -32768.0)
+    return -32768;
+  return static_cast<int>(v);
+}
+
+// Short linear fade at note boundaries to avoid clicks.
+double noteEnvelope(size_t i, size_t n)
+{
+  size_t fade = n / 8;
+  if (fade > 128)
+    fade = 128;
+  if (fade < 16)
+    fade = 16;
+  if (i < fade)
+    return static_cast<double>(i) / static_cast<double>(fade);
+  if (i >= n - fade)
+    return static_cast<double>(n - i) / static_cast<double>(fade);
+  return 1.0;
+}
+
+// The theme: melody (25% duty pulse) over an A2 pedal (12.5% duty),
+// 16-bit mono PCM at kRate.
+std::vector<int16_t> renderTheme()
+{
+  size_t units = 0;
+  for (const auto& nn : kMelody)
+    units += static_cast<size_t>(nn[1]);
+  std::vector<int16_t> out(units * kSpcu, 0);
+
+  size_t pos = 0;
+  for (const auto& nn : kMelody)
+  {
+    int midi = nn[0];
+    size_t n = static_cast<size_t>(nn[1]) * kSpcu;
+    if (midi > 0)
+    {
+      double inc = noteFreq(midi) / kRate;
+      double phase = 0.0;
+      for (size_t i = 0; i < n; i++)
+      {
+        double env = noteEnvelope(i, n);
+        out[pos + i] = static_cast<int16_t>(
+            clamp16(0.45 * env * pulseSample(std::fmod(phase, 1.0), 0.25)));
+        phase += inc;
+      }
+    }
+    pos += n;
+  }
+
+  // Bass pedal: continuous A2 square at 12.5% duty, mixed in.
+  double bphase = 0.0;
+  double binc = noteFreq(kBassMidi) / kRate;
+  for (size_t i = 0; i < out.size(); i++)
+  {
+    double b = 0.28 * pulseSample(std::fmod(bphase, 1.0), 0.125);
+    out[i] = static_cast<int16_t>(clamp16(out[i] + b * 32767.0));
+    bphase += binc;
+  }
+  return out;
+}
+
+// Square-wave arpeggio SFX: each note lasts noteSamples, then a short
+// decaying tail. notes[] are midi pitches; 0 = skip.
+std::vector<int16_t> renderArp(const int* notes, int count,
+                                int noteSamples, int tailSamples)
+{
+  std::vector<int16_t> out;
+  out.reserve(count * noteSamples + tailSamples);
+  for (int k = 0; k < count; k++)
+  {
+    if (notes[k] <= 0)
+      continue;
+    double inc = noteFreq(notes[k]) / kRate;
+    double phase = 0.0;
+    for (int i = 0; i < noteSamples; i++)
+    {
+      double env = noteEnvelope(static_cast<size_t>(i),
+                                static_cast<size_t>(noteSamples));
+      out.push_back(static_cast<int16_t>(
+          clamp16(0.5 * env * pulseSample(std::fmod(phase, 1.0), 0.25))));
+      phase += inc;
+    }
+  }
+  // Decay tail on the last note's frequency... use silence-ish decay:
+  double phase = 0.0;
+  double inc = count > 0 && notes[count - 1] > 0
+                   ? noteFreq(notes[count - 1]) / kRate
+                   : 0.0;
+  for (int i = 0; i < tailSamples; i++)
+  {
+    double env = 1.0 - static_cast<double>(i) / tailSamples;
+    out.push_back(static_cast<int16_t>(
+        clamp16(0.5 * env * env * pulseSample(std::fmod(phase, 1.0), 0.25))));
+    phase += inc;
+  }
+  return out;
+}
+
+// Descending glide SFX (game over).
+std::vector<int16_t> renderGlide(int fromMidi, int toMidi, int samples)
+{
+  std::vector<int16_t> out;
+  out.reserve(samples);
+  double f0 = noteFreq(fromMidi), f1 = noteFreq(toMidi);
+  double phase = 0.0;
+  for (int i = 0; i < samples; i++)
+  {
+    double t = static_cast<double>(i) / samples;
+    double freq = f0 * std::pow(f1 / f0, t);  // log sweep
+    double env = 1.0 - 0.7 * t;
+    out.push_back(static_cast<int16_t>(
+        clamp16(0.5 * env * pulseSample(std::fmod(phase, 1.0), 0.25))));
+    phase += freq / kRate;
+  }
+  return out;
+}
+
+void writeWavHeaderTo(FILE* f, size_t sampleCount)
+{
+  uint32_t dataSize = static_cast<uint32_t>(sampleCount * sizeof(int16_t));
+  uint32_t riffSize = dataSize + 36;
+  uint16_t fmt = 1, channels = 1, bits = 16;
+  uint32_t rate = kRate;
+  uint32_t byteRate = rate * channels * bits / 8;
+  fwrite("RIFF", 1, 4, f);
+  fwrite(&riffSize, 4, 1, f);
+  fwrite("WAVEfmt ", 1, 8, f);
+  uint32_t fmtSize = 16;
+  fwrite(&fmtSize, 4, 1, f);
+  fwrite(&fmt, 2, 1, f);
+  fwrite(&channels, 2, 1, f);
+  fwrite(&rate, 4, 1, f);
+  fwrite(&byteRate, 4, 1, f);
+  fwrite(&channels, 2, 1, f);
+  fwrite(&bits, 2, 1, f);
+  fwrite("data", 1, 4, f);
+  fwrite(&dataSize, 4, 1, f);
+}
+
+// Music thread: streams the looping theme into `aplay -q -` via a pipe.
+// Paced by 200 ms chunks; ends when g_musicRun clears.
+void musicLoop()
+{
+  FILE* p = popen("aplay -q -", "w");
+  if (p == nullptr)
+  {
+    g_musicRun = false;
+    return;
+  }
+  std::vector<int16_t> theme = renderTheme();
+  writeWavHeaderTo(p, theme.size());
+  const size_t chunk = kRate / 5;  // 200 ms
+  size_t pos = 0;
+  while (g_musicRun)
+  {
+    std::vector<int16_t> buf(chunk);
+    for (size_t i = 0; i < chunk; i++)
+    {
+      buf[i] = theme[pos % theme.size()];
+      pos++;
+    }
+    fwrite(buf.data(), sizeof(int16_t), buf.size(), p);
+    fflush(p);
+    if (ferror(p))
+      break;
+    struct timespec ts;
+    ts.tv_sec = 0;
+    ts.tv_nsec = 200 * 1000 * 1000;
+    nanosleep(&ts, nullptr);
+  }
+  pclose(p);
+}
+
+std::string sfxPath(const char* name)
+{
+  return std::string("/tmp/aitetris_sfx_") + name + ".wav";
+}
+
+void writeSfxWav(const char* name, const std::vector<int16_t>& samples)
+{
+  std::string path = sfxPath(name);
+  FILE* f = fopen(path.c_str(), "wb");
+  if (f == nullptr)
+    return;
+  writeWavHeaderTo(f, samples.size());
+  if (!samples.empty())
+    fwrite(samples.data(), sizeof(int16_t), samples.size(), f);
+  fclose(f);
+}
+
+void ensureReady()
+{
+  static std::once_flag once;
+  std::call_once(once, []() {
+    // Writing to a dead aplay pipe must not kill the game.
+    std::signal(SIGPIPE, SIG_IGN);
+    FILE* p = popen("command -v aplay >/dev/null 2>&1 && echo ok", "r");
+    bool ok = false;
+    if (p != nullptr)
+    {
+      char buf[16] = {0};
+      if (fgets(buf, sizeof(buf), p) != nullptr &&
+          strcmp(buf, "ok\n") == 0)
+        ok = true;
+      pclose(p);
+    }
+    g_aplayMissing = !ok;
+    if (!g_aplayMissing)
+    {
+      static const int kClear[] = {69, 72, 76};       // A4 C5 E5
+      static const int kTetris[] = {69, 72, 76, 81};  // + A5
+      writeSfxWav("lineclear", renderArp(kClear, 3, 900, 1400));
+      writeSfxWav("tetris", renderArp(kTetris, 4, 1100, 2200));
+      writeSfxWav("gameover", renderGlide(69, 45, 9000));
+    }
+  });
+}
+}  // namespace
+
+// ---- public API ----
+
+// Call once per interactive loop entry. AITETRIS_SOUND=0 disables all
+// sound; anything else (or unset) enables it.
+inline void initFromEnv()
+{
+  const char* e = std::getenv("AITETRIS_SOUND");
+  g_enabled = !(e != nullptr && strcmp(e, "0") == 0);
+  if (g_enabled)
+    ensureReady();
+}
+
+inline bool enabled()
+{
+  return g_enabled && !g_aplayMissing;
+}
+
+inline void playSfxFile(const char* name)
+{
+  if (!enabled())
+    return;
+  std::string cmd = "aplay -q '" + sfxPath(name) + "' >/dev/null 2>&1 &";
+  int rc = std::system(cmd.c_str());
+  (void)rc;
+}
+
+inline void musicStop()
+{
+  g_musicRun = false;
+}
+
+inline void musicStart()
+{
+  if (!enabled())
+    return;
+  if (g_musicRun.exchange(true))
+    return;  // already running
+  g_musicThread = std::thread(musicLoop);
+  g_musicThread.detach();
+}
+
+// rows >= 4 plays the bigger tetris arpeggio.
+inline void lineClear(int rows)
+{
+  playSfxFile(rows >= 4 ? "tetris" : "lineclear");
+}
+
+// Game over: stop the music, play the descending glide.
+inline void gameOver()
+{
+  musicStop();
+  playSfxFile("gameover");
+}
+
+}  // namespace audio
+}  // namespace tetris

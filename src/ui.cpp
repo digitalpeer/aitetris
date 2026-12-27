@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <thread>
 
+#include "audio.h"
 #include "c45.h"
 #include "feature_rows.h"
 #include "game.h"
@@ -413,6 +414,11 @@ void playSession(Game& game, SessionRecorder* rec = nullptr)
 {
   timeout(kFrameMs);  // ~60 fps frame loop drives the gravity clock.
 
+  // GB-style sound (experimental): synthesized pulse-wave theme + SFX
+  // via aplay. AITETRIS_SOUND=0 disables everything.
+  audio::initFromEnv();
+  audio::musicStart();
+
   // Train mode only: 'u' undoes the last locked piece (board, counters
   // and the session's last training row — see Game::setUndoEnabled).
   if (rec != nullptr)
@@ -422,6 +428,7 @@ void playSession(Game& game, SessionRecorder* rec = nullptr)
   bool paused = false;
   bool quitConfirm = false;
   bool savedThisGame = false;
+  int prevLines = game.lines();
   while (!quit)
   {
     int ch = getch();
@@ -447,10 +454,17 @@ void playSession(Game& game, SessionRecorder* rec = nullptr)
 
     if (quit) break;
 
+    if (game.lines() > prevLines)
+    {
+      audio::lineClear(game.lines() - prevLines);
+      prevLines = game.lines();
+    }
+
     if (game.isGameOver())
     {
       runlog("game over score=%d lines=%d level=%d",
              game.score(), game.lines(), game.level());
+      audio::gameOver();
       drawGameOver(game);
       // Save score history on game-over (user rule 2026-12-25: game
       // over OR quit both record a score).
@@ -472,6 +486,8 @@ void playSession(Game& game, SessionRecorder* rec = nullptr)
         game.setUndoEnabled(true);  // ... and the undo stack is fresh
       }
 
+      prevLines = game.lines();
+      audio::musicStart();
       paused = false;
       quitConfirm = false;
       savedThisGame = false;
@@ -488,6 +504,7 @@ void playSession(Game& game, SessionRecorder* rec = nullptr)
   // Quitting from play (q/Esc + y, not via game over) records the score.
   if (quit && !savedThisGame)
     saveScoreHistory(game);
+  audio::musicStop();
 }
 
 // ---- GB-style startup shell (WP7) ----
@@ -1020,10 +1037,15 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
   attachHooks();
   applyGoal(game);  // seed the piece spawned by the Game constructor
 
+  // GB-style sound (experimental): same hooks as playSession.
+  audio::initFromEnv();
+  audio::musicStart();
+
   bool quit = false;
   bool savedThisGame = false;
   int overPause = 0;
   long frame = 0;
+  int prevLines = game.lines();
   const int kActionEvery = 2;  // act every N frames (pacing knob)
 
   while (!quit)
@@ -1043,6 +1065,12 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
     if (quit)
       break;
 
+    if (game.lines() > prevLines)
+    {
+      audio::lineClear(game.lines() - prevLines);
+      prevLines = game.lines();
+    }
+
     frame++;
     if (overPause > 0)
     {
@@ -1052,12 +1080,15 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
         attachHooks();  // move-assignment cleared the observer hooks
         applyGoal(game);
         savedThisGame = false;
+        prevLines = game.lines();
+        audio::musicStart();
       }
     }
     else if (game.isGameOver())
     {
       runlog("autoplay game over score=%d lines=%d level=%d",
              game.score(), game.lines(), game.level());
+      audio::gameOver();
       drawGameOver(game);
       if (!savedThisGame)
       {
@@ -1150,6 +1181,7 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
   if (!savedThisGame)
     saveScoreHistory(game, "autoplay");
   g_modeLabel.clear();
+  audio::musicStop();
   endwin();
 }
 

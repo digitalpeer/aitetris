@@ -4,6 +4,12 @@ Living list. Items reference the 2026-12-25 autoplay-quality plan.
 
 ## Open
 
+- [ ] **GB sound (music + SFX)**: added 2026-12-26 as an experiment —
+  synthesized pulse-wave Korobeiniki theme + line-clear/tetris/game-over
+  SFX via aplay (src/audio.h; hooks in the ui.cpp play/autoplay loops).
+  `AITETRIS_SOUND=0` disables all sound. User is trialing: decide
+  keep / improve / revert (revert = delete audio.h + the ui.cpp hooks).
+
 - [x] **Promote golden to 400K** (DONE 2026-12-26). Learning curve is
       monotone with no plateau (200K heldout 56.50% vs 100K 49.08%);
       bench: 57.0 pieces/game at 400K vs 41.2 at 100K (60 games, seed
