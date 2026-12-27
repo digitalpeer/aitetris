@@ -112,7 +112,9 @@ void usage()
       << "       aitetris train [--session NAME] [start-level]\n"
       << "       aitetris autoplay [--session NAME] [-v] [--seed N] "
       << "[--actor tree|search] [start-level]\n"
-      << "       aitetris session new|use|list|delete|retrain ...\n";
+      << "       aitetris session new|use|list|delete|retrain ...\n"
+      << "\nsound is off by default; --sound (or -s) enables it, and the\n"
+      << "'s' key toggles sound during play.\n";
 }
 
 }  // namespace
@@ -132,10 +134,24 @@ int main(int argc, char** argv)
     tetris::runlog("argv: %s", args.c_str());
   }
 
+  // --sound / -s anywhere on the command line opts into sound for this
+  // run (user rule 2026-12-26: sound is off by default). Implemented
+  // as AITETRIS_SOUND=1 so every mode that calls audio::initFromEnv()
+  // picks it up; the in-game 's' key can still toggle at runtime.
+  for (int i = 1; i < argc; i++)
+    if (std::strcmp(argv[i], "--sound") == 0 ||
+        std::strcmp(argv[i], "-s") == 0)
+    {
+      setenv("AITETRIS_SOUND", "1", 1);
+      break;
+    }
+
   if (argc >= 2 && std::strcmp(argv[1], "play") == 0)
   {
     int startLevel = 0;
-    if (argc >= 3) startLevel = parseStartLevel(argv[2]);
+    char* pos = firstPositional(argc, argv, 2);
+    if (pos != nullptr)
+      startLevel = parseStartLevel(pos);
     tetris::Game game(startLevel);
     tetris::runPlayLoop(game);
     return 0;
@@ -201,6 +217,9 @@ int main(int argc, char** argv)
         verbose = true;
         continue;
       }
+      if (std::strcmp(argv[i], "--sound") == 0 ||
+          std::strcmp(argv[i], "-s") == 0)
+        continue;  // sound flag: handled globally in main()
 
       startLevel = parseStartLevel(argv[i]);
     }

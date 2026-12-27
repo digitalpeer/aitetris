@@ -104,3 +104,13 @@ User feedback while testing:
    ~/.aitetris/scores.json. Mechanics left to the agent: JSON file,
    stamped ISO-8601 timestamps, player_type=human, dataset label via
    AITETRIS_DATASET env var, AITETRIS_NO_SAVE=1 to suppress.
+
+## 2026-12-26 — sound off by default
+
+User: "I muted the audio on the PC. Turn sound off by default ... I don't
+want to listen to benchmark runs!" → DONE: sound is now OFF unless
+explicitly enabled — `--sound`/`-s` anywhere on the command line (sets
+AITETRIS_SOUND=1), `AITETRIS_SOUND=1` in the environment, or the in-game
+`s` key (also accepted while paused; shows a brief centred "SOUND ON/OFF"
+flash). Bench/e2e runs are silent by default. Contract pinned by
+tests/test_audio.cpp.

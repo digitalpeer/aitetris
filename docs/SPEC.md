@@ -137,6 +137,8 @@ legacy/                — original 2002 sources moved here for reference, not b
   - `a` or Up arrow: rotate clockwise (**A** button).
   - `b` or `z`: rotate counter-clockwise (**B** button). *See Q4.*
   - `p`: pause. `q`: quit (confirmation prompt in play mode).
+  - `s`: toggle sound on/off (sound is off by default; opt in at launch
+    with `--sound`/`-s` or `AITETRIS_SOUND=1`).
   - No wall kicks (classic had none); rotation fails if it would overlap.
 - **Gravity:** piece falls one row per gravity tick; tick interval from the
   **exact frame table** (frames/row at 59.73 fps, level 0→20:

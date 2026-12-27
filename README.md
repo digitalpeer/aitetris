@@ -10,7 +10,8 @@ Gameplay follows the classic rules: 10-wide well, uniform-random
 piece sequence (no 7-bag), classic gravity/score/level tables (docs/SPEC.md §3).
 Per-piece dither textures, line-flash, and a retro startup shell round
 out the presentation. An experimental synthesized retro soundtrack lives in
-`src/audio.h` (`AITETRIS_SOUND=0` disables it).
+`src/audio.h` (off by default; enable with `--sound` or `AITETRIS_SOUND=1`,
+toggle in game with `s`).
 
 ## Build
 
@@ -37,11 +38,12 @@ Training the tree actor needs the C4.5 R8 trainer in `contrib/` — see
 ```sh
 ./build/aitetris                # retro menu shell (NEW GAME -> level picker)
 ./build/aitetris play 5         # human play, start at level 5
+./build/aitetris play 5 --sound # same, with sound on (sound is off by default)
 ```
 
 **Controls (play/train):** ←/`h` move left, →/`l` move right, ↓/`j` soft drop,
-↑/`a` rotate CW, `z`/`b` rotate CCW, `p` pause, `q`/Esc quit (with
-confirmation). `train` mode additionally binds `u`: undo the last locked piece
+↑/`a` rotate CW, `z`/`b` rotate CCW, `p` pause, `s` sound on/off, `q`/Esc quit
+(with confirmation). `train` mode additionally binds `u`: undo the last locked piece
 (board, piece and its training row roll back; 32-deep undo stack).
 
 **Menu:** ↑↓/`hjkl` navigate, Enter/`a` select, `q`/Esc back or quit.
@@ -149,7 +151,7 @@ What that means in practice:
 
 | Variable | Effect |
 |---|---|
-| `AITETRIS_SOUND=0` | disable all sound (theme + SFX) |
+| `AITETRIS_SOUND=1` | enable all sound (theme + SFX; sound is off by default) |
 | `AITETRIS_SKIP_TRAIN=1` | autoplay uses existing model files, skips training |
 | `AITETRIS_FORCE_TRAIN=1` | retrain even when the model is fresh |
 | `AITETRIS_AUTOPLAY_TRACE=1` / `=2` | per-piece trace to stderr (2: every action) |

@@ -7,12 +7,16 @@ Living list. Items reference the 2026-12-25 autoplay-quality plan.
 - [x] **sound (music + SFX)**: added 2026-12-26 as an experiment —
       synthesized pulse-wave Korobeiniki theme + line-clear/tetris/game-over
       SFX via aplay (src/audio.h; hooks in the ui.cpp play/autoplay loops).
-      `AITETRIS_SOUND=0` disables all sound. FIXED 2026-12-26 (340717e):
+      `AITETRIS_SOUND=1` enables sound (off by default). FIXED 2026-12-26 (340717e):
       melody/SFX amplitudes were truncated to zero by clamp16's int cast,
       the WAV header made aplay stop after one 6.4 s loop (g_musicRun stuck),
       and aplay stderr printed over the ncurses UI. Now: full-scale scaling,
       raw infinite stream, stderr redirected, deadline pacing, joinable thread.
       User trialing: decide keep / improve / revert.
+      Default flipped to OFF 2026-12-26 on user request ("I don't want to
+      listen to benchmark runs!"): opt in via `--sound`/`-s`,
+      `AITETRIS_SOUND=1`, or the in-game `s` key (brief SOUND ON/OFF
+      flash; tests/test_audio.cpp pins the contract).
 
 - [x] **Promote golden to 400K** (DONE 2026-12-26). Learning curve is
       monotone with no plateau (200K heldout 56.50% vs 100K 49.08%);

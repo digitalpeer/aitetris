@@ -118,3 +118,7 @@ add_test(NAME test_c45 COMMAND test_c45)
 add_executable(test_c45_model tests/test_c45_model.cpp)
 target_link_libraries(test_c45_model PRIVATE tetris_core Catch2::Catch2WithMain)
 add_test(NAME test_c45_model COMMAND test_c45_model)
+
+add_executable(test_audio tests/test_audio.cpp)
+target_link_libraries(test_audio PRIVATE tetris_core Catch2::Catch2WithMain)
+add_test(NAME test_audio COMMAND test_audio)

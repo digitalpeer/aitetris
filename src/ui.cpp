@@ -86,6 +86,12 @@ bool g_color = false;
 // (nothing shown). Set by runTrainLoop/runAutoplayLoop, cleared after.
 std::string g_modeLabel;
 
+// Sound-toggle flash (user rule 2026-12-26): pressing 's' briefly shows
+// a centred "SOUND ON/OFF" confirmation over the board; empty or
+// expired = nothing drawn.
+std::string g_soundFlash;
+std::chrono::steady_clock::time_point g_soundFlashUntil{};
+
 void initColors()
 {
   if (!has_colors())
@@ -303,6 +309,11 @@ void draw(const Game& game, bool paused, bool quitConfirm)
   if (paused) drawOverlay(ox + 1, oy + 1, kBoardWidth * 2, "PAUSED");
   if (quitConfirm)
     drawOverlay(ox + 1, oy + 1, kBoardWidth * 2, "QUIT? (y/n)");
+  // Sound-toggle flash (user rule 2026-12-26): brief centred
+  // "SOUND ON/OFF" confirmation after pressing 's'.
+  if (!g_soundFlash.empty() &&
+      std::chrono::steady_clock::now() < g_soundFlashUntil)
+    drawOverlay(ox + 1, oy + 1, kBoardWidth * 2, g_soundFlash.c_str());
   refresh();
 }
 
@@ -327,8 +338,8 @@ bool handleKey(Game& game, int ch, bool& paused, bool& quitConfirm,
     return quit;
   }
 
-  // While paused, only the pause toggle is accepted (SPEC §3).
-  if (paused && ch != 'p' && ch != 'q')
+  // While paused, only pause/quit/sound-toggle are accepted (SPEC §3).
+  if (paused && ch != 'p' && ch != 'q' && ch != 's')
     return quit;
   switch (ch)
   {
@@ -355,6 +366,21 @@ bool handleKey(Game& game, int ch, bool& paused, bool& quitConfirm,
     case 'p':
       paused = !paused;
       break;
+    case 's':
+    {
+      // Sound toggle (user rule 2026-12-26: sound is off by default).
+      // Turning on starts the theme; turning off stops it and silences
+      // SFX; a brief centred flash confirms the new state.
+      const bool on = audio::toggle();
+      if (on)
+        audio::musicStart();
+      else
+        audio::musicStop();
+      g_soundFlash = on ? "SOUND ON" : "SOUND OFF";
+      g_soundFlashUntil = std::chrono::steady_clock::now() +
+                          std::chrono::milliseconds(1500);
+      break;
+    }
     case 'q':
     case 27:  // Esc: quit with confirmation in play mode (SPEC §3).
       quitConfirm = true;
@@ -415,7 +441,8 @@ void playSession(Game& game, SessionRecorder* rec = nullptr)
   timeout(kFrameMs);  // ~60 fps frame loop drives the gravity clock.
 
   // retro sound (experimental): synthesized pulse-wave theme + SFX
-  // via aplay. AITETRIS_SOUND=0 disables everything.
+  // via aplay. Off by default; --sound / AITETRIS_SOUND=1 / the 's'
+  // key enables it (user rule 2026-12-26).
   audio::initFromEnv();
   audio::musicStart();
 

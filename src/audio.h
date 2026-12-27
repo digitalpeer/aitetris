@@ -4,11 +4,12 @@
 // touching the build files. Everything is generated at runtime — no
 // audio assets, no new library dependencies.
 //
-// Toggle: AITETRIS_SOUND=0 disables all sound. The music is the
-// Korobeiniki (Tetris "type A") theme arranged as chip pulse waves
-// (melody + A2 pedal bass); SFX are square-wave arpeggios (line
-// clear / tetris) and a descending glide (game over). Revert = delete
-// this file and the audio:: hooks in ui.cpp.
+// Sound is OFF by default (user rule 2026-12-26): enable with the
+// --sound/-s CLI flag, AITETRIS_SOUND=1, or the in-game 's' key.
+// The music is the Korobeiniki (Tetris "type A") theme arranged as chip
+// pulse waves (melody + A2 pedal bass); SFX are square-wave arpeggios
+// (line clear / tetris) and a descending glide (game over). Revert =
+// delete this file and the audio:: hooks in ui.cpp.
 #pragma once
 
 #include <atomic>
@@ -307,12 +308,13 @@ void ensureReady()
 
 // ---- public API ----
 
-// Call once per interactive loop entry. AITETRIS_SOUND=0 disables all
-// sound; anything else (or unset) enables it.
+// Call once per interactive loop entry. Sound is OFF by default; only
+// an explicit AITETRIS_SOUND value other than "0" turns it on (the
+// --sound/-s CLI flag simply sets that environment variable).
 inline void initFromEnv()
 {
   const char* e = std::getenv("AITETRIS_SOUND");
-  g_enabled = !(e != nullptr && strcmp(e, "0") == 0);
+  g_enabled = (e != nullptr && strcmp(e, "0") != 0);
   if (g_enabled)
     ensureReady();
 }
@@ -320,6 +322,22 @@ inline void initFromEnv()
 inline bool enabled()
 {
   return g_enabled && !g_aplayMissing;
+}
+
+// Runtime toggle (the in-game 's' key; user rule 2026-12-26). Turning
+// sound on prepares the SFX files; the caller decides whether the music
+// thread should (re)start.
+inline void setOn(bool on)
+{
+  g_enabled = on;
+  if (on)
+    ensureReady();
+}
+
+inline bool toggle()
+{
+  setOn(!g_enabled);
+  return g_enabled;
 }
 
 inline void playSfxFile(const char* name)

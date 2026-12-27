@@ -5,6 +5,8 @@
 # ~/catch2-v2 (CATCH2_DIR overrides). Each test TU defines
 # CATCH_CONFIG_MAIN via the shim, so every binary is self-contained.
 # CMake (dp9x) builds the same tests against Catch2 v3 via FetchContent.
+# Test binaries link -pthread: audio.h's std::call_once needs libpthread
+# (without it __gthread_active_p() is false and call_once throws).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -18,7 +20,7 @@ if [ -d "$SYSROOT/usr/include" ]; then
 fi
 
 mkdir -p build
-COMMON=(-std=c++17 -O2 -Wall -Wextra -I src -I "$CATCH_INC" "${EXTRA_INC[@]}")
+COMMON=(-std=c++17 -O2 -Wall -Wextra -pthread -I src -I "$CATCH_INC" "${EXTRA_INC[@]}")
 CORE_SRC=(src/game.cpp src/score_history.cpp src/feature_rows.cpp
           src/session.cpp src/runlog.cpp src/c45.cpp
           src/c45_model.cpp)
@@ -37,4 +39,5 @@ build_run score_history tests/test_score_history.cpp
 build_run session tests/test_session.cpp
 build_run c45 tests/test_c45.cpp
 build_run c45_model tests/test_c45_model.cpp
+build_run audio tests/test_audio.cpp
 echo "all tests passed"
