@@ -176,7 +176,9 @@ Single binary, subcommand as first argument:
    `u`: it undoes the last locked piece (board, piece and counters roll
    back via `Game::popUndo()` and the matching training row is removed via
    `truncateLastTrainingRow()`), so a misplaced piece never enters the
-   dataset. Undo stack depth: `kUndoDepth` (32).
+   dataset. Undo stack depth: unbounded (one snapshot per locked piece;
+   user request 2026-12-27). At game over, `u` rewinds into the lost
+   game instead of restarting (train mode).
 3. `aitetris autoplay [--session NAME]` — the C5.0-trained model plays. Per
    piece: compute features → classify (in-process; vendored RuleQuest
    source, see §5) → apply rotation+shift → lock.

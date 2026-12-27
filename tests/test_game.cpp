@@ -347,3 +347,60 @@ TEST_CASE("train-mode undo restores board and counters")
   REQUIRE_FALSE(plain.canUndo());
   REQUIRE_FALSE(plain.popUndo());
 }
+
+TEST_CASE("undo past game over resumes play")
+{
+  // User request 2026-12-27: losing a game during training must be
+  // undoable. Engine half: popUndo() clears gameOver_ and play resumes
+  // (the UI pairs 'u' at the game-over screen with a truncation of the
+  // last training row).
+  tetris::Game game(0, 20261227u);  // seeded ctor: reproducible pieces
+  game.setUndoEnabled(true);
+
+  // Spam soft-drops until the game ends.
+  int guard = 0;
+  while (!game.isGameOver() && guard++ < 10000)
+  {
+    if (game.flashing())
+    {
+      game.tick();
+      continue;
+    }
+
+    game.softDrop();
+  }
+  REQUIRE(game.isGameOver());
+  REQUIRE(game.canUndo());
+
+  // Rewinding resumes play: pop until the game is no longer over. The
+  // earliest snapshots face a low board, so the spawn fits again well
+  // before the stack empties.
+  bool resumed = false;
+  while (game.canUndo())
+  {
+    game.popUndo();
+    if (!game.isGameOver())
+    {
+      resumed = true;
+      break;
+    }
+  }
+  REQUIRE(resumed);
+  REQUIRE_FALSE(game.isGameOver());
+
+  // The resumed game keeps playing: the next lock spawns a successor.
+  int spawns = 0;
+  game.onSpawn = [&](const tetris::Game&) { spawns++; };
+  guard = 0;
+  while (spawns == 0 && guard++ < 10000)
+  {
+    if (game.flashing())
+    {
+      game.tick();
+      continue;
+    }
+
+    game.softDrop();
+  }
+  REQUIRE(spawns == 1);
+}

@@ -325,8 +325,6 @@ void Game::clearUndo()
 
 void Game::pushUndo()
 {
-  if (static_cast<int>(undoStack_.size()) >= kUndoDepth)
-    undoStack_.erase(undoStack_.begin());  // drop the oldest snapshot
   UndoState st{};
   for (int y = 0; y < kBoardHeight; y++)
     for (int x = 0; x < kBoardWidth; x++)

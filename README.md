@@ -99,7 +99,8 @@ Training the tree actor needs the C4.5 R8 trainer in `contrib/` — see
 **Controls (play/train):** ←/`h` move left, →/`l` move right, ↓/`j` soft drop,
 ↑/`a` rotate CW, `z`/`b` rotate CCW, `p` pause, `s` sound on/off, `q`/Esc quit
 (with confirmation). `train` mode additionally binds `u`: undo the last locked piece
-(board, piece and its training row roll back; 32-deep undo stack).
+(board, piece and its training row roll back). The undo stack is unbounded, and at
+game over `u` rewinds into the lost game instead of restarting.
 
 **Menu:** ↑↓/`hjkl` navigate, Enter/`a` select, `q`/Esc back or quit.
 

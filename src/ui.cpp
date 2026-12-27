@@ -317,13 +317,14 @@ void draw(const Game& game, bool paused, bool quitConfirm)
   refresh();
 }
 
-void drawGameOver(const Game& game)
+void drawGameOver(const Game& game, bool trainMode = false)
 {
   draw(game, false, false);
   int ox, oy;
   playOrigin(ox, oy);
   drawOverlay(ox + 1, oy + 1, kBoardWidth * 2, "GAME OVER",
-              "any key: restart");
+              trainMode ? "u: undo, any other key: restart"
+                        : "any key: restart");
   refresh();
 }
 
@@ -504,20 +505,32 @@ void playSession(Game& game, SessionRecorder* rec = nullptr)
       runlog("game over score=%d lines=%d level=%d",
              game.score(), game.lines(), game.level());
       audio::gameOver();
-      drawGameOver(game);
-      // Save score history on game-over (user rule 2026-12-25: game
-      // over OR quit both record a score).
-      saveScoreHistory(game);
-      savedThisGame = true;
-      timeout(-1);  // Wait for a keypress: restart, or q/Esc to quit.
+      drawGameOver(game, rec != nullptr);
+      timeout(-1);  // Wait for a keypress: undo, restart, or q/Esc quit.
       int overKey = getch();
       timeout(kFrameMs);
       if (overKey == 'q' || overKey == 27)
       {
         quit = true;
-        break;
+        break;  // The quit path records the score (end-of-loop save).
       }
-
+      if (overKey == 'u' && rec != nullptr && game.canUndo())
+      {
+        // Train-mode rescue (user request 2026-12-27): rewind into the
+        // lost game instead of abandoning it. popUndo() clears gameOver_
+        // (its defensive check only re-arms it when the spawn truly
+        // cannot fit); the matching training row is truncated, so a
+        // rescued run never enters the dataset, and no score-history
+        // entry is written for it either.
+        game.popUndo();
+        truncateLastTrainingRow(rec->name());
+        runlog("undo at game over: rewound into the lost game");
+        prevLines = game.lines();
+        continue;
+      }
+      // Restart: the lost game's score is recorded here (user rule
+      // 2026-12-25: game over OR quit both record a score).
+      saveScoreHistory(game);
       game = Game(game.startLevel());  // Restart keeps the chosen level.
       if (rec != nullptr)
       {
@@ -540,7 +553,8 @@ void playSession(Game& game, SessionRecorder* rec = nullptr)
     draw(game, paused, quitConfirm);
   }
 
-  // Quitting from play (q/Esc + y, not via game over) records the score.
+  // Quitting (q/Esc, from play or the game-over screen) records the
+  // score; a rescued game (train-mode 'u' at game over) leaves none.
   if (quit && !savedThisGame)
     saveScoreHistory(game);
   audio::musicStop();
