@@ -251,7 +251,8 @@ sessions/
   - `aitetris session new <name>` — create empty set, make it active.
   - `aitetris session use <name>` — switch active set.
   - `aitetris session list` — show sets with row counts, historical top
-    autoplay score, last-modified stamp and active marker.
+    autoplay score, lines/piece (efficiency), last-modified stamp and
+    active marker.
   - `aitetris session delete <name>` — remove a set (refuses if it is the
     active set unless `--force`, in which case active resets to none).
   - `aitetris session retrain <name>` — (re)build `rules.txt` from CSV.

@@ -257,12 +257,20 @@ std::vector<SessionInfo> listSessions()
 
     std::ifstream in(trainingCsvPath(name));
     std::string line;
+    long long linesSum = 0;
     while (std::getline(in, line))
     {
       if (line.empty() || line[0] == '#' || line[0] == '|') continue;
       FeatureRow row;
-      if (csvToRow(line, row)) info.rows++;
+      if (csvToRow(line, row))
+      {
+        info.rows++;
+        linesSum += row.lines;
+      }
     }
+    if (info.rows > 0)
+      info.linesPerPiece = static_cast<double>(linesSum) /
+                           static_cast<double>(info.rows);
 
     out.push_back(info);
   }

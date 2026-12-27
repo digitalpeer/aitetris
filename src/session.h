@@ -72,6 +72,10 @@ struct SessionInfo
   // Best score achieved by any autoplay run against this session's
   // model; -1 when none recorded yet.
   long long topScore = -1;
+  // Mean lines cleared per training row (sum(lines)/rows): the
+  // pace-independent efficiency axis for judging session quality.
+  // 0.0 when the session has no rows yet.
+  double linesPerPiece = 0.0;
   // Local-time "YYYY-MM-DD HH:MM" of the newest of training.csv /
   // model.tree (empty when neither exists yet).
   std::string lastModified;

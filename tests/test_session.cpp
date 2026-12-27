@@ -176,6 +176,26 @@ TEST_CASE("autoplay top score per session")
     else if (info.name == "beta")
       REQUIRE(info.topScore == -1);
   }
+
+  // listSessions surfaces lines/piece (sum(lines)/rows), the quality axis.
+  {
+    tetris::FeatureRow r;
+    r.lines = 0;
+    tetris::appendTrainingRow("alpha", r);
+    r.lines = 4;
+    tetris::appendTrainingRow("alpha", r);
+    r.lines = 2;
+    tetris::appendTrainingRow("alpha", r);
+    auto infos2 = tetris::listSessions();
+    REQUIRE(infos2.size() == 2);
+    for (const auto& info : infos2)
+    {
+      if (info.name == "alpha")
+        REQUIRE(info.linesPerPiece == Approx(2.0));
+      else if (info.name == "beta")
+        REQUIRE(info.linesPerPiece == 0.0);
+    }
+  }
 }
 
 TEST_CASE("recorder appends one row per locked piece")

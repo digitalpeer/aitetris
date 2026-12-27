@@ -294,9 +294,14 @@ int main(int argc, char** argv)
           std::snprintf(top, sizeof(top), "%lld", info.topScore);
         else
           std::snprintf(top, sizeof(top), "-");
-        std::printf("%s%-16s %8zu rows  top %10s  %s\n",
+        char eff[32];
+        if (info.rows > 0)
+          std::snprintf(eff, sizeof(eff), "%6.3f", info.linesPerPiece);
+        else
+          std::snprintf(eff, sizeof(eff), "-");
+        std::printf("%s%-16s %8zu rows  top %10s  eff %6s  %s\n",
                     info.active ? "*" : " ", info.name.c_str(), info.rows,
-                    top, info.lastModified.c_str());
+                    top, eff, info.lastModified.c_str());
       }
       return 0;
     }
