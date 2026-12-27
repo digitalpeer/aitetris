@@ -1,7 +1,7 @@
 // game.h — pure game logic for AITetris (no I/O, no ncurses).
 //
-// Game Boy-accurate rules per docs/SPEC.md §3: 10x18 board, all 7
-// tetrominoes, GB gravity frame table, GB scoring, score clamp 999999.
+// classic rules per docs/SPEC.md §3: 10x18 board, all 7
+// tetrominoes, classic gravity frame table, classic scoring, score clamp 999999.
 #ifndef TETRIS_GAME_H
 #define TETRIS_GAME_H
 
@@ -16,9 +16,9 @@ constexpr int kBoardWidth = 10;
 constexpr int kBoardHeight = 18;
 constexpr int kPieceCount = 7;
 constexpr int kMaxLevel = 20;
-constexpr int kMaxStartLevel = 9;  // GB A-TYPE: player picks 0..9.
+constexpr int kMaxStartLevel = 9;  // player picks 0..9.
 constexpr long kScoreCap = 999999;
-// GB line-clear flash: completed rows blink for this many engine frames
+// line-clear flash: completed rows blink for this many engine frames
 // (~59.73 fps) before they actually clear. The game is paused meanwhile.
 constexpr int kFlashFrames = 12;
 
@@ -26,7 +26,7 @@ constexpr int kFlashFrames = 12;
 // per locked piece, oldest entries dropped past the cap.
 constexpr int kUndoDepth = 32;
 
-// Clamp a player-chosen start level to the GB A-TYPE range 0..9.
+// Clamp a player-chosen start level to the supported start-level range 0..9.
 inline int clampStartLevel(int level)
 {
   if (level < 0) return 0;
@@ -34,7 +34,7 @@ inline int clampStartLevel(int level)
   return level;
 }
 
-// Game Boy gravity table: frames per row of fall at 59.73 fps, levels 0..20.
+// gravity table: frames per row of fall at 59.73 fps, levels 0..20.
 // Source: tetris.wiki ROM table (SPEC §3).
 extern const int kGravityFrames[kMaxLevel + 1];
 
@@ -68,7 +68,7 @@ class Game
   bool moveRight();
   bool rotateCW();
   bool rotateCCW();
-  // Soft drop one row (+1 score per row, GB rule). Locks the piece on landing.
+  // Soft drop one row (+1 score per row, classic rule). Locks the piece on landing.
   bool softDrop();
   // Advance gravity by one frame (call once per frame, ~59.73 Hz).
   void tick();
@@ -78,7 +78,7 @@ class Game
     return gameOver_;
   }
 
-  // GB line-clear flash: completed rows blink before they clear.
+  // line-clear flash: completed rows blink before they clear.
   // True while a flash pause is active (no active piece, input ignored).
   bool flashing() const
   {

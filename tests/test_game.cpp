@@ -10,7 +10,7 @@ namespace
 {
 
 
-// Tick away any pending GB line-flash (completed rows blink for
+// Tick away any pending line-flash (completed rows blink for
 // kFlashFrames engine frames before they actually clear).
 void settleFlash(tetris::Game& game)
 {
@@ -25,7 +25,7 @@ void dropToBottom(tetris::Game& game)
   {
   }
 
-  // The GB flash pause defers the clear; settle it so assertions on
+  // The flash pause defers the clear; settle it so assertions on
   // lines()/score()/board state see the post-clear state.
   settleFlash(game);
 }
@@ -125,7 +125,7 @@ TEST_CASE("line clear")
 
 TEST_CASE("scoring")
 {
-  // GB table: 40 * (level+1) per line; start level 9 -> 400 per line.
+  // classic table: 40 * (level+1) per line; start level 9 -> 400 per line.
   tetris::Game game(9);
   REQUIRE(game.level() == 9);
   for (int x = 0; x < tetris::kBoardWidth; x++)
@@ -148,7 +148,7 @@ TEST_CASE("scoring")
 
 TEST_CASE("score table")
 {
-  // GB table for 1..4 lines at levels 0 and 9: table[n] * (level+1),
+  // classic table for 1..4 lines at levels 0 and 9: table[n] * (level+1),
   // plus 1 point per soft-dropped row. A vertical I dropped down a
   // prepared well always lands with its bottom on the last row: 14 drops.
   const int expectedPoints[5] = {0, 40, 100, 300, 1200};
@@ -172,7 +172,7 @@ TEST_CASE("score table")
 
 TEST_CASE("start level clamp")
 {
-  // Player-chosen start level is clamped to the GB A-TYPE range 0..9.
+  // Player-chosen start level is clamped to the supported start-level range 0..9.
   REQUIRE(tetris::Game(-3).level() == 0);
   REQUIRE(tetris::Game(0).level() == 0);
   REQUIRE(tetris::Game(9).level() == 9);
@@ -190,7 +190,7 @@ TEST_CASE("start level clamp")
 
 TEST_CASE("score cap")
 {
-  // Score clamps at 999999 (GB max).
+  // Score clamps at 999999 (classic max).
   tetris::Game game;
   for (int i = 0; i < 900; i++)
   {

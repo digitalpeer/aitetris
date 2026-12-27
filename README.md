@@ -1,15 +1,15 @@
 # AITetris
 
-Game Boy-accurate Tetris (C++17, ncurses) with machine-learning autoplay:
+classic Tetris (C++17, ncurses) with machine-learning autoplay:
 a C4.5 decision tree trained on gameplay data learns which moves to make and
 then plays — plus a built-in "perfect player" search actor that needs no
 training at all. The educational goal is preserved end to end: watch a
 decision tree learn from recorded play, then see it play.
 
-Gameplay follows the original GB "Type-A" rules: 10-wide well, uniform-random
-piece sequence (no 7-bag), GB gravity/score/level tables (docs/SPEC.md §3).
-Per-piece dither textures, GB line-flash, and a GB-style startup shell round
-out the presentation. An experimental synthesized GB-style soundtrack lives in
+Gameplay follows the classic rules: 10-wide well, uniform-random
+piece sequence (no 7-bag), classic gravity/score/level tables (docs/SPEC.md §3).
+Per-piece dither textures, line-flash, and a retro startup shell round
+out the presentation. An experimental synthesized retro soundtrack lives in
 `src/audio.h` (`AITETRIS_SOUND=0` disables it).
 
 ## Build
@@ -35,7 +35,7 @@ Training the tree actor needs the C4.5 R8 trainer in `contrib/` — see
 ## Quick start
 
 ```sh
-./build/aitetris                # GB-style menu shell (NEW GAME -> level picker)
+./build/aitetris                # retro menu shell (NEW GAME -> level picker)
 ./build/aitetris play 5         # human play, start at level 5
 ```
 
@@ -57,7 +57,7 @@ set everywhere; `session list` shows what exists.
 
 ```sh
 ./build/aitetris play            # start level 0
-./build/aitetris play 9          # GB A-TYPE max start level
+./build/aitetris play 9          # max start level
 ```
 
 Never writes training data. Score history (every game-over) is kept in
@@ -188,9 +188,9 @@ training data:
   sessions (`session*`), score history, header-only sound (`audio.h`)
 - `tests/` — Catch2 unit tests + `e2e_pty.py`
 - `tools/`, `scripts/` — dataset generators, benchmarks, style tooling
-- `docs/` — `SPEC.md` (design + GB fidelity), `TODO.md` (living backlog),
+- `docs/` — `SPEC.md` (design + classic fidelity), `TODO.md` (living backlog),
   `training-schema.md` (row schema), `DECISION-TREE.md`, `TEST-PLAN.md`,
-  `score-history-design.md`, historical WP notes, `refs/` (GB reference
+  `score-history-design.md`, historical WP notes, `refs/` (reference
   images)
 - `contrib/` — **proprietary** C4.5 R8 trainer source (see Licensing)
 - `legacy/` — archived 2002 C++ game; style reference only, never built

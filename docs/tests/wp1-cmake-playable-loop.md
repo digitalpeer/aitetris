@@ -5,7 +5,7 @@ Merged to master as 8261800 (--no-ff, branch commits 5efabd6, d74c899, 5119fcb).
 ## Reviewer gate — VERDICT: APPROVED
 - C++17, no exceptions-as-control-flow, no templates, no `using namespace std`
   in headers, no system(): grep-verified.
-- GB rules hand-verified against SPEC §3: 10x18 board, 7 pieces, gravity table
+- classic rules hand-verified against SPEC §3: 10x18 board, 7 pieces, gravity table
   exact, scoring {0,40,100,300,1200}x(level+1) applied before level-up, clamp
   999999, level = start + lines/10 cap 20.
 - Only ui.cpp includes ncurses; game.* I/O-free. Legacy moved not deleted.

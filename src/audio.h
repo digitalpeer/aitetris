@@ -5,7 +5,7 @@
 // audio assets, no new library dependencies.
 //
 // Toggle: AITETRIS_SOUND=0 disables all sound. The music is the
-// Korobeiniki (Tetris "type A") theme arranged as GB pulse waves
+// Korobeiniki (Tetris "type A") theme arranged as chip pulse waves
 // (melody + A2 pedal bass); SFX are square-wave arpeggios (line
 // clear / tetris) and a descending glide (game over). Revert = delete
 // this file and the audio:: hooks in ui.cpp.
@@ -57,7 +57,7 @@ double noteFreq(int midi)
   return 440.0 * std::pow(2.0, (midi - 69) / 12.0);
 }
 
-// Pulse-wave sample (GB APU style); phase in [0,1), duty in (0,1].
+// Pulse-wave sample (chip-tune style); phase in [0,1), duty in (0,1].
 double pulseSample(double phase, double duty)
 {
   return phase < duty ? 1.0 : -1.0;
@@ -127,7 +127,7 @@ std::vector<int16_t> renderTheme()
   }
 
   // Gentle one-pole low-pass to tame square-wave aliasing buzz. Raise
-  // kLpCutoffHz toward 11000 for a brighter, harsher GB edge.
+  // kLpCutoffHz toward 11000 for a brighter, harsher edge.
   {
     constexpr double kPi = 3.14159265358979323846;
     constexpr double kLpCutoffHz = 3500.0;

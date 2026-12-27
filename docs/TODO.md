@@ -4,7 +4,7 @@ Living list. Items reference the 2026-12-25 autoplay-quality plan.
 
 ## Open
 
-- [x] **GB sound (music + SFX)**: added 2026-12-26 as an experiment —
+- [x] **sound (music + SFX)**: added 2026-12-26 as an experiment —
       synthesized pulse-wave Korobeiniki theme + line-clear/tetris/game-over
       SFX via aplay (src/audio.h; hooks in the ui.cpp play/autoplay loops).
       `AITETRIS_SOUND=0` disables all sound. FIXED 2026-12-26 (340717e):
@@ -68,9 +68,9 @@ Living list. Items reference the 2026-12-25 autoplay-quality plan.
       the sessions cleanup; the C4.5 plateau conclusion superseded it anyway).
 - [x] **UI: replace zebra stripes with per-piece rock textures** (user
       request 2026-12-26; DONE). `kPieceGlyphs` now holds uniform
-      per-type pairs: I solid, O bordered+centre (GB rock), T dense,
+      per-type pairs: I solid, O bordered+centre (rock), T dense,
       S light, Z diag-up, J diag-down, L heavy-bottom. Reference images:
-      docs/refs/ (gb-01.png, gb-12.png, launchbox-gameplay.png).
+      docs/refs/ (ref-01.png, ref-12.png, launchbox-gameplay.png).
 - [x] **UI: make the entire UI ~25% larger** (user request 2026-12-26;
       DROPPED 2026-12-26 at user request — do not pursue). Per-piece
       textures landed separately (below).

@@ -4,7 +4,7 @@
 namespace tetris
 {
 
-// GB gravity: frames per row of fall at 59.73 fps, levels 0..20 (SPEC §3).
+// classic gravity: frames per row of fall at 59.73 fps, levels 0..20 (SPEC §3).
 const int kGravityFrames[kMaxLevel + 1] = {
     53, 49, 45, 41, 37, 33, 28, 22, 17, 11,
     10, 9, 8, 7, 6, 6, 5, 5, 4, 4, 3};
@@ -12,7 +12,7 @@ const int kGravityFrames[kMaxLevel + 1] = {
 namespace
 {
 
-// GB scoring table: points for clearing 0..4 lines, times (level+1).
+// classic scoring table: points for clearing 0..4 lines, times (level+1).
 const int kLinePoints[5] = {0, 40, 100, 300, 1200};
 
 // Bounding-box size per piece (I is 4x4, O is 2x2, the rest 3x3).
@@ -173,7 +173,7 @@ bool Game::softDrop()
   if (gameOver_ || flashPending_) return false;
   if (tryMove(0, 1))
   {
-    addScore(1);  // GB rule: 1 point per soft-dropped row.
+    addScore(1);  // classic rule: 1 point per soft-dropped row.
     return true;
   }
 
@@ -186,7 +186,7 @@ void Game::tick()
   if (gameOver_) return;
   if (flashPending_)
   {
-    // GB flash pause: count down, then clear the completed rows.
+    // flash pause: count down, then clear the completed rows.
     if (--flashTimer_ <= 0)
     {
       flashPending_ = false;
@@ -246,7 +246,7 @@ void Game::lockPiece()
     board_[currentRow_ + cells[c][1]][currentCol_ + cells[c][0]] =
         currentPiece_ + 1;
 
-  // GB behaviour: completed rows flash before they clear. Detect them
+  // classic behaviour: completed rows flash before they clear. Detect them
   // here; the actual clear (scoring, level, spawn) happens when the
   // flash countdown expires in tick().
   flashCount_ = 0;

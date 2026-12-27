@@ -1,4 +1,4 @@
-# GB Tetris board layout — reference facts from screenshots
+# Classic Tetris board layout — reference facts from screenshots
 
 Sources: LaunchBox Games Database screenshot (400x250) and Dead Park
 article renders (480x432), fetched 2026-12-25. Images in docs/refs/.
@@ -23,4 +23,4 @@ Confirmed layout (top to bottom):
 Terminal adaptation decisions (project): 2 terminal columns per game
 cell; solid U+2588 cells preferred by user over outlined cells; brick
 border may be approximated with a box-drawing/shaded bezel; monochrome
-GB 4-shade look approximated with 256-color palette + basic fallback.
+classic 4-shade look approximated with 256-color palette + basic fallback.

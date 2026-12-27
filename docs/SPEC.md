@@ -54,18 +54,18 @@ tarballs in `contrib/`. The program itself contains no decision-tree code.
 - `criticMode` adds a brute-force fallback over all 40 moves scored by two
   hand-rolled heuristics ("critic" functions).
 
-### 1.4 Gameplay as it exists (vs. Game Boy Tetris)
+### 1.4 Gameplay as it exists (vs. classic Tetris)
 
-| Aspect | Current | Game Boy Tetris (1989) |
+| Aspect | Current | the 1989 classic |
 |---|---|---|
-| Playfield | 10×15 (`tboard.h:39`) | 10×18 (GB-accurate, per tetris.wiki + reference screenshot) |
+| Playfield | 10×15 (`tboard.h:39`) | 10×18 (classic, per tetris.wiki + reference screenshot) |
 | Pieces | 5 (O, J, L, I, T) | 7 (all tetrominoes) |
 | Gravity | none — piece slams to bottom every turn (`settleBoard`) | timed gravity, speed curve by level |
 | Input | typed numbers ("orientation 0-3", "horizontal 0-14") | D-pad + A/B buttons |
 | Scoring | none (line count only) | 40/100/300/1200 × (level+1) |
 | Levels/speed | none | level up every 10 lines |
 | Next piece | none shown | shown in side box |
-| Hold | none | none in original GB (hold is a later addition) |
+| Hold | none | none in the original (hold is a later addition) |
 | Rotation | right-only, no wall kicks | A/B buttons |
 
 ### 1.5 Defects / smells found
@@ -124,47 +124,47 @@ legacy/                — original 2002 sources moved here for reference, not b
   headers. No `system()`/shell strings anywhere: subprocesses (the C5.0
   binaries) are spawned with `execvp`/`posix_spawn` using argv arrays.
 
-## 3. Gameplay spec (Game Boy fidelity)
+## 3. Gameplay spec (classic fidelity)
 
-- **Playfield:** 10 wide × 18 tall — GB-accurate (the GB screen shows 18 rows;
+- **Playfield:** 10 wide × 18 tall — classic (the classic screen shows 18 rows;
   verified against a reference screenshot). Pieces spawn at top center; game
   over when a new piece cannot be placed.
 - **Pieces:** all 7 tetrominoes (I, O, T, S, Z, J, L), random uniform choice
-  (GB used a simple PRNG, not 7-bag; uniform random is fine and simpler).
-- **Controls (ncurses keymap, GB mapping):**
+  (the classic used a simple PRNG, not 7-bag; uniform random is fine and simpler).
+- **Controls (ncurses keymap, classic mapping):**
   - Left / Right arrows (also `h`/`l`): move piece one column.
-  - Down arrow (also `j`): soft drop one row (+1 point per row, GB rule).
-  - `a` or Up arrow: rotate clockwise (GB **A** button).
-  - `b` or `z`: rotate counter-clockwise (GB **B** button). *See Q4.*
+  - Down arrow (also `j`): soft drop one row (+1 point per row, classic rule).
+  - `a` or Up arrow: rotate clockwise (**A** button).
+  - `b` or `z`: rotate counter-clockwise (**B** button). *See Q4.*
   - `p`: pause. `q`: quit (confirmation prompt in play mode).
-  - No wall kicks (GB had none); rotation fails if it would overlap.
+  - No wall kicks (classic had none); rotation fails if it would overlap.
 - **Gravity:** piece falls one row per gravity tick; tick interval from the
-  **exact GB frame table** (frames/row at 59.73 fps, level 0→20:
+  **exact frame table** (frames/row at 59.73 fps, level 0→20:
   53,49,45,41,37,33,28,22,17,11,10,9,8,7,6,6,5,5,4,4,3; source: tetris.wiki
-  ROM table). A-TYPE: player picks start level 0–9; max level 20; level up
+  ROM table). Player picks start level 0–9; max level 20; level up
   every 10 lines. Soft drop is instant-per-keypress, not a separate timer.
-- **Scoring (GB table):** 1 line = 40×(level+1), 2 = 100×(level+1),
+- **Scoring (classic table):** 1 line = 40×(level+1), 2 = 100×(level+1),
   3 = 300×(level+1), 4 = 1200×(level+1); soft drop = 1 point/row. Score display
-  clamped at 999,999 (GB max).
-- **Line-clear flash (GB):** completed rows blink for 12 engine frames
+  clamped at 999,999 (classic max).
+- **Line-clear flash:** completed rows blink for 12 engine frames
   (~0.2 s) before they clear; input is ignored during the flash (user
   confirmed 2026-12-25 that this matches the real game).
-- **Display (matches the GB screen, verified from a reference screenshot):**
+- **Display (matches the classic screen, verified from a reference screenshot):**
   left: bordered 10-wide playfield; right panel top→bottom: **SCORE** box,
-  **LEVEL** box, **LINES** box, **NEXT** box (1-piece preview; the GB lets the
+  **LEVEL** box, **LINES** box, **NEXT** box (1-piece preview; the original hardware lets the
   player toggle it — map an optional key). Text UI only, ncurses, no color
   required (color optional). Each piece type renders with its own dithered
-  shade pattern (░▒▓ mixes) — the GB-style per-type "rock" texture, not plain
+  shade pattern (░▒▓ mixes) — the retro per-type "rock" texture, not plain
   solid fill (user feedback 2026-12-25). The whole play layout (board +
   panel) is centred in the terminal, like the menus.
-- **Non-goal:** hold piece (original GB Tetris has none), ghost piece, DAS/ARR,
+- **Non-goal:** hold piece (original classic Tetris has none), ghost piece, DAS/ARR,
   music, networked play.
 
 ## 4. Run modes
 
 Single binary, subcommand as first argument:
 
-1. `aitetris play` — human play, GB rules above. Uses the **active training
+1. `aitetris play` — human play, classic rules above. Uses the **active training
    session** for data collection only when in `train` mode; `play` never writes
    training data.
 2. `aitetris train [--session NAME]` — human plays (same UI/rules); after each
@@ -281,7 +281,7 @@ sessions/
 ## 8. Non-goals
 
 - No GUI/graphics, no sound, no network play.
-- No hold piece, ghost piece, or modern mechanics (GB fidelity is the target).
+- No hold piece, ghost piece, or modern mechanics (classic fidelity is the target).
 - No reinforcement learning, no neural nets. (C5.0 integration is now a goal,
   not a non-goal — user decision 2026-12-24.)
 - No cross-platform (Windows) support requirement; Linux/macOS terminal is fine.
@@ -293,9 +293,9 @@ sessions/
 |---|---|---|---|
 | Q1 | Language | C++17 (keep engine concepts) / C99 / Python | **C++17.** Existing engine is C++; CMake requirement implies a compiled language; Python fights CMake. |
 | Q2 | Decision-tree engine | (a) implement simple ID3-style tree in-repo / (b) keep C5.0 external binary / (c) Python sklearn | **(a).** The project's stated purpose is demonstrating a decision tree; today the tree code doesn't exist in-repo at all and depends on a proprietary binary. An in-repo ~250-LOC tree is the educational payload. |
-| Q3 | Piece set & board | 7 pieces, 10×20 (GB-accurate) / keep legacy 5 pieces, 10×15 | **7 pieces, 10×20** per requirement 3. Legacy `.data` files (5 piece types) remain loadable; S/Z simply have no history. |
-| Q4 | GB rotation mapping | A=CW only / A=CW, B=CCW | **A=CW, B=CCW** (documented GB mapping); also accept Up/Z as aliases. Confirm with user if they want strict single-button rotation. |
-| Q5 | Speed curve | exact documented GB frame table / smooth formula (e.g. gravity = (0.8 − level·0.007)/level s) | **Smooth formula, level = lines/10 capped at 15**, unless user wants frame-exact GB table (then we source the documented table and hard-code it). |
+| Q3 | Piece set & board | 7 pieces, 10×20 (classic) / keep legacy 5 pieces, 10×15 | **7 pieces, 10×20** per requirement 3. Legacy `.data` files (5 piece types) remain loadable; S/Z simply have no history. |
+| Q4 | rotation mapping | A=CW only / A=CW, B=CCW | **A=CW, B=CCW** (documented classic mapping); also accept Up/Z as aliases. Confirm with user if they want strict single-button rotation. |
+| Q5 | Speed curve | exact documented frame table / smooth formula (e.g. gravity = (0.8 − level·0.007)/level s) | **Smooth formula, level = lines/10 capped at 15**, unless user wants frame-exact classic table (then we source the documented table and hard-code it). |
 | Q6 | Legacy code fate | move to `legacy/` (not built) / delete / keep building | **Move to `legacy/`** for reference; delete committed `.o`/`.tmp` artifacts. |
 | Q7 | Session storage | project-local `sessions/` / XDG data dir (`~/.local/share/aitetris`) | **Project-local `sessions/`** — visible, simple, easy to inspect for teaching. |
 | Q8 | ncurses availability | assume present / vendor fallback | Assume ncurses is installed (standard on Linux/macOS dev boxes); CMake errors clearly if missing. |
@@ -304,14 +304,14 @@ sessions/
 
 Q1: **C++17.** Q2: **keep C5.0 as a hard dependency** (user override of the
 recommendation; wrapper modernized, no shell). Q3: **7 pieces, 10×18 board**
-(GB-accurate per tetris.wiki, not 10×20). Q4: **A=CW, B=CCW** (+ Up/Z aliases).
-Q5: **exact GB frame table** (user wants original speed/fun). Q6: **move to
+(classic per tetris.wiki, not 10×20). Q4: **A=CW, B=CCW** (+ Up/Z aliases).
+Q5: **exact frame table** (user wants original speed/fun). Q6: **move to
 `legacy/`.** Q7: **project-local `sessions/`.** Q8: assume ncurses.
 
 ## 10. First milestone
 
 **M1 = WP1 + WP2 complete:** user can run `./build/aitetris play` and play
-Game-Boy-style Tetris (7 pieces, 10×18, gravity, scoring, GB HUD
+Game-Boy-style Tetris (7 pieces, 10×18, gravity, scoring, HUD
 SCORE/LEVEL/LINES/NEXT) with
 an ncurses UI. Training/autoplay arrive in M2 (WP3–WP5).
 ## Score History (New Feature)

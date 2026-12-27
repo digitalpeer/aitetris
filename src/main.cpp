@@ -15,7 +15,7 @@
 namespace
 {
 
-// Parse the optional start-level argument; clamp to the GB A-TYPE range.
+// Parse the optional start-level argument; clamp to the supported start-level range.
 int parseStartLevel(const char* text)
 {
   char* end = nullptr;
@@ -328,7 +328,7 @@ int main(int argc, char** argv)
 
   if (argc == 1)
   {
-    // Bare launch: GB-style startup shell (WP7).
+    // Bare launch: retro startup shell (WP7).
     tetris::runShell();
     return 0;
   }

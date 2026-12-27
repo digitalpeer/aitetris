@@ -280,7 +280,7 @@ def main():
     check("play 9 shows LEVEL 9", scr.value_after("LEVEL") == "9",
           f"LEVEL value={scr.value_after('LEVEL')!r}")
 
-    # 2. Start level above 9 is clamped to 9 (GB A-TYPE range).
+    # 2. Start level above 9 is clamped to 9 (supported start-level range).
     code, scr = run_session(binary, ["play", "15"],
                             [(0.5, b""), (0.2, b"\x1b"), (0.3, b""), (0.2, b"y")])
     check("play 15 clamps LEVEL to 9", code == 0 and scr.value_after("LEVEL") == "9",

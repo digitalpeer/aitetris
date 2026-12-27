@@ -45,7 +45,7 @@ const int kFrameMs = 16;
 const double kTrainMsPerCase = 0.58;
 const double kTrainStartupMs = 1500.0;
 
-// Right-panel geometry (GB layout: SCORE / LEVEL / LINES / NEXT).
+// Right-panel geometry (panel layout: SCORE / LEVEL / LINES / NEXT).
 // The whole play layout — bordered board (kBoardWidth*2 + 2 cols),
 // a 2-col gutter, then the kPanelW-wide panel — is centred in the
 // terminal every frame (user feedback 2026-12-25: gameplay was not
@@ -54,7 +54,7 @@ const int kPanelW = 10;
 const int kPlayTotalW = kBoardWidth * 2 + 2 + 2 + kPanelW;  // 34 cols
 const int kPlayTotalH = kBoardHeight + 2;                   // 20 rows
 
-// Per-piece dithered textures (user feedback 2026-12-25: GB pieces have
+// Per-piece dithered textures (user feedback 2026-12-25: classic pieces have
 // a per-type "rock" characteristic — they are not plain solid fill).
 // Every game cell occupies two terminal columns so cells render square;
 // each glyph pair repeats for every cell of its piece. Indexed by
@@ -238,7 +238,7 @@ void draw(const Game& game, bool paused, bool quitConfirm)
   playOrigin(ox, oy);
   const int panelX = ox + kBoardWidth * 2 + 4;
 
-  // GB line-flash: completed rows blink before they clear. Toggle with
+  // line-flash: completed rows blink before they clear. Toggle with
   // the frame counter (~30 Hz at the ~60 fps frame loop).
   static int frameCount = 0;
   frameCount++;
@@ -414,7 +414,7 @@ void playSession(Game& game, SessionRecorder* rec = nullptr)
 {
   timeout(kFrameMs);  // ~60 fps frame loop drives the gravity clock.
 
-  // GB-style sound (experimental): synthesized pulse-wave theme + SFX
+  // retro sound (experimental): synthesized pulse-wave theme + SFX
   // via aplay. AITETRIS_SOUND=0 disables everything.
   audio::initFromEnv();
   audio::musicStart();
@@ -507,7 +507,7 @@ void playSession(Game& game, SessionRecorder* rec = nullptr)
   audio::musicStop();
 }
 
-// ---- GB-style startup shell (WP7) ----
+// ---- retro startup shell (WP7) ----
 
 enum class MenuScreen
 {
@@ -527,7 +527,7 @@ const int kLevelMenuW = 36;
 const char* const kMainItems[] = {"NEW GAME", "EXIT"};
 const int kMainItemCount = 2;
 
-// Level picker: 0-9 laid out two rows of five (GB A-TYPE convention).
+// Level picker: 0-9 laid out two rows of five (classic convention).
 const int kLevelCols = 5;
 
 // Geometry helpers: centre a w x h box in the current terminal.
@@ -548,7 +548,7 @@ void drawMainMenu(int selected)
   boxOrigin(maxy, maxx, w, h, y, x);
   drawBorder(y, x, w, h);
 
-  // Title row, blocky GB feel. Bold accent only; visibility comes from
+  // Title row, blocky retro feel. Bold accent only; visibility comes from
   // textAttr()'s explicit pair, not from reverse video (user feedback
   // 2026-12-25: pin fg+bg instead of inverting them).
   const char* title = "A I T E T R I S";  // user request 2026-12-25
@@ -624,7 +624,7 @@ void runShell()
 
   MenuScreen screen = MenuScreen::kMain;
   int selected = 0;   // main-menu cursor
-  int startLevel = 0; // GB default: level 0
+  int startLevel = 0; // default: level 0
   bool quit = false;
 
   bool mouseOk = false;
@@ -713,7 +713,7 @@ void runShell()
       case '\n':
       case '\r':
       case KEY_ENTER:
-      case 'a':  // GB A-button convention
+      case 'a':  // A-button convention
         if (screen == MenuScreen::kMain)
         {
           if (selected == 0)  // NEW GAME
@@ -1040,7 +1040,7 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
   attachHooks();
   applyGoal(game);  // seed the piece spawned by the Game constructor
 
-  // GB-style sound (experimental): same hooks as playSession.
+  // retro sound (experimental): same hooks as playSession.
   audio::initFromEnv();
   audio::musicStart();
 

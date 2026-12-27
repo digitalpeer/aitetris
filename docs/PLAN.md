@@ -16,7 +16,7 @@ Conventions:
 
 **Scope.** New CMake build + minimal playable ncurses loop. This WP alone gets
 the user a game to play-test: 10×18 board, 7 pieces, gravity, move/rotate/soft
-drop, line clears, game over, score/level/lines/NEXT display. GB-exact scoring
+drop, line clears, game over, score/level/lines/NEXT display. Classic scoring
 and the speed curve are WP2; here any reasonable fixed gravity is fine.
 
 **Files touched (new):** `CMakeLists.txt`, `src/main.cpp`, `src/game.{h,cpp}`,
@@ -27,7 +27,7 @@ and the speed curve are WP2; here any reasonable fixed gravity is fine.
 - `cmake -B build && cmake --build build` succeeds with gcc and clang, no
   warnings from new code; links ncurses.
 - `./build/aitetris play` runs: bordered 10×18 playfield, current piece, right
-  panel top→bottom SCORE / LEVEL / LINES / NEXT boxes (GB layout per
+  panel top→bottom SCORE / LEVEL / LINES / NEXT boxes (panel layout per
   reference screenshot).
 - Controls per SPEC §3: Left/Right move, Down soft-drops (+1 pt/row),
   a/Up rotate CW, b/z rotate CCW, p pause, q quit.
@@ -45,9 +45,9 @@ and the speed curve are WP2; here any reasonable fixed gravity is fine.
 
 ---
 
-## WP2 — `wp-gb-rules` (M1)
+## WP2 — `wp-rules` (M1)
 
-**Scope.** Game Boy fidelity pass on the WP1 engine: GB scoring table, level
+**Scope.** classic fidelity pass on the WP1 engine: classic scoring table, level
 speed curve, level-up every 10 lines, spawn position, lock behavior, and the
 final keymap. Pure gameplay tuning; no new subsystems.
 
@@ -56,14 +56,14 @@ final keymap. Pure gameplay tuning; no new subsystems.
 **Acceptance criteria (coder):**
 - Scoring exactly per SPEC §3: 40/100/300/1200 × (level+1); soft drop 1 pt/row.
 - Level starts at player-chosen 0–9; level up every 10 lines; cap 20. Gravity
-  interval uses the exact GB frame table (SPEC §3). Score clamped at 999,999.
+  interval uses the exact frame table (SPEC §3). Score clamped at 999,999.
 - Pieces spawn top-center; game over iff spawn collides.
 - Keymap matches SPEC §3 including aliases.
 
 **Acceptance criteria (tester):**
 - Unit tests: score table for 1–4 lines at levels 0 and 9; level-up at 10 lines;
   gravity interval monotonic in level.
-- Manual: play-test feels GB-like (user confirms — this is the M1 gate).
+- Manual: play-test feels classic (user confirms — this is the M1 gate).
 
 **Dependencies:** WP1. **Blocks:** WP4.
 
@@ -180,10 +180,10 @@ scope.
 
 ---
 
-## WP7 — `wp-gb-shell` (M2, user request 2026-12-24/25)
+## WP7 — `wp7-shell` (M2, user request 2026-12-24/25)
 
-**Scope.** Startup shell + GB-mimic menu: bare `aitetris` (no CLI args)
-shows a Game Boy-style mode-select menu (mimic docs/refs screenshots;
+**Scope.** Startup shell + retro menu: bare `aitetris` (no CLI args)
+shows a Classic-style mode-select menu (mimic docs/refs screenshots;
 monochrome LCD greenish-grey palette per ux-feedback round 3 — color only
 for extra stats), with session-management screen(s) (list/new/use/delete/
 retrain, wrapping WP4 commands) and a Start action that enters the game.
@@ -196,7 +196,7 @@ dispatch); `src/ui.{h,cpp}` (shared palette); tests.
 **Acceptance criteria (coder):**
 - Bare `aitetris` shows the menu; mode select + session screens navigate
   (arrows/Enter, mouse click best-effort); Start enters play; quit exits.
-- Menu look matches the GB reference screenshots (monochrome LCD tint),
+- Menu look matches the reference screenshots (monochrome LCD tint),
   consistent with the ui-polish board look.
 - All CLI subcommands still work as direct modes (no menu).
 
@@ -211,7 +211,7 @@ dispatch); `src/ui.{h,cpp}` (shared palette); tests.
 ## Milestones
 
 - **M1 (play-test gate):** WP1, WP2 — user plays Game-Boy-style Tetris.
-- **M2:** WP3, WP4, WP5, WP7 — train a session, watch the tree autoplay, GB menu shell.
+- **M2:** WP3, WP4, WP5, WP7 — train a session, watch the tree autoplay, menu shell.
 - **M3:** WP6 — professional layout and docs.
 
 ## Risks / notes

@@ -1,7 +1,7 @@
-# WP2 gate record — wp2-gb-rules
+# WP2 gate record — wp2-rules
 
-Branch subharness/wp2-gb-rules, base master f26e599. WP2 commit under test:
-22a2167 "WP2: Game Boy fidelity rules — scoring table, gravity curve, start
+Branch subharness/wp2-rules, base master f26e599. WP2 commit under test:
+22a2167 "WP2: classic fidelity rules — scoring table, gravity curve, start
 level, final keymap".
 
 ## Environment
