@@ -136,6 +136,67 @@ slide-then-rotate reachability):
       games (per-seed line counts) as a regression gate, not just
       fresh-seed benchmarks.
 
+## Done (2026-12-26): external-review feedback items
+
+An external review of the learner (five sections) was implemented
+end-to-end. All bench numbers below: `bench_autoplay`, 60 games,
+seed 20261225, level 0 — directly comparable protocol.
+
+| variant | training rows | pieces/game | vs baseline |
+|---|---|---|---|
+| baseline golden | 400,747 | 57.0 | — (reproduced) |
+| evaluator tree (§2) | 819,459 | 58.4 | +2.5% |
+| DAgger union (§4) | 450,951 | 56.0 | −1.8% (noise) |
+| DAgger on-policy only (§4) | 50,204 | 28.2 | data-size effect |
+| mirror augmentation (§5) | 801,494 | **63.5** | **+11.4%** |
+| GA-tuned teacher (§3) re-distill | 400,833 | 49.6 | −13% (see §3) |
+
+- **§1 rotation accumulation** (fixed prior session, verified here):
+  `rotationStates()` now accumulates presses, so orient classes 2/3 are
+  enumerated by every labeler; golden regenerated (100,090 → 400,747
+  rows). Baseline re-verified at 57.0 on the fixed code.
+- **§2 evaluator-tree variant**: `tools/gen_evaldata.cpp` writes
+  post-placement board rows (819,459: ~51K spawn states × 16 candidate
+  placements, labelled by the 1-piece-lookahead teacher, grade 0–9);
+  `bench_autoplay --actor evaltree` scores each candidate board with the
+  tree and picks the argmax. 58.4 vs 57.0 baseline — modest, within
+  game-to-game noise on its own. 120 invalid predictions (~3% of spawns)
+  fell back to drop-at-spawn; class-format follow-up in backlog.
+- **§3 GA-tuned teacher**: `scripts/ga_weights.py` — (1+6)-ES with
+  log-normal mutation over the five `evalWeight` coefficients; fitness =
+  pieces/game of a 60-game bench trained on a 50K-row gen_search set.
+  Pilot (pop 6, gens 2): default weights 33.6 → tuned 43.7 (+30%, ~4
+  SEM) **on the 50K pilot set**. Tuned weights (13.85, 1.99, 0.53,
+  0.070, 0.904) vs default (12, 2.4, 0.5, 0.07, 0.8): higher line
+  weight, lower hole weight, higher max-H. **Re-distill at production
+  scale rejected the tuned weights**: 400,833-row ga400k set with the
+  tuned teacher benches 49.6 vs 57.0 baseline (−13%, ~3 SEM) — the GA
+  improved the data-starved 50K regime but not the 400K one; the
+  hand-tuned defaults win at scale. A production-grade GA run (larger
+  pop/gens, bigger fitness sets, multi-seed) is the follow-up if weight
+  tuning is revisited; defaults stay.
+- **§4 DAgger**: four `gen_dagger` rounds (actor = current tree, labels
+  = 2-ply teacher) produced `dagger1` (50K on-policy) and the union
+  `dagger1u` (450,951). On-policy-only 28.2 — the 8× data deficit
+dominates, as expected. Union 56.0 vs 57.0 baseline — neutral within
+  per-game variance; adding teacher-labelled on-policy states on top of
+  400K golden did not measurably help. Reservoir tie-break (prior
+  session) kept; margin-weighted labels / regret metric remain backlog.
+- **§5 mirror augmentation**: `src/mirror.h` fix — `buildMirrorMap()`
+  never set `m.valid = true`, so every mirror map was invalid and
+  augmentation was a silent no-op. `test_mirror` now passes (3,016
+  assertions, 4 cases). `tools/mirror_augment.cpp` → `goldenmir`
+  801,494 rows → **63.5 pieces/game (+11.4%)**, the best variant
+  measured. Caveat: mirroring both doubles the data and adds the
+  chirality symmetry; a fixed-size (400K) mirrored control would
+  decompose the two effects — backlog.
+
+Backlog added by this review round: bagging K trees (bootstrap resamples
++ vote), margin-weighted label rows, regret as headline metric,
+evaluator-side features (per-column hole depth, row transitions),
+evaltb invalid-prediction class format, mirror size/symmetry
+decomposition control.
+
 ## Done (2026-12-25)
 
 - [x] Per-run logging (`src/runlog.{h,cpp}`): one file per invocation under
