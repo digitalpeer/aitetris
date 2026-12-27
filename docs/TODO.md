@@ -128,8 +128,10 @@ slide-then-rotate reachability):
       instead of the pre-state argmax; enumerate candidates at play time
       and pick the argmax of tree-scored boards. Keeps "tree is the
       brains" while matching the standard Tetris-AI formulation.
-- [ ] **Pruning sweep** (`-c`/`-m` via AITETRIS_C45_OPTS; defaults are
+- [~] **Pruning sweep** (`-c`/`-m` via AITETRIS_C45_OPTS; defaults are
       -c 25 -m 2) measured with splithalf AND bench lines/piece;
+      RUNNING 2026-12-27 on the mirrored 801K golden set (configs:
+      default, -c10, -c50, -m1, -m5, -m10; 30 games seed 20261225);
       margin-aware labels (teacher-best minus second-best) — still open:
       needs weighted-instance support in the C4.5 R8 trainer or a schema
       change. DONE 2026-12-26: deterministic canonical tie-break A/B'd
@@ -142,8 +144,12 @@ slide-then-rotate reachability):
 - [x] **Teacher weight search** (RUN 2026-12-26: (1+6)-ES pilot +30% on
       the 50K regime but −13% at production scale — rejected, see Done
       section §3).
-- [ ] **Mirror augmentation**: flip h0..h9 + mirror hcol (remap orient
+- [~] **Mirror augmentation**: flip h0..h9 + mirror hcol (remap orient
       for chiral pieces) to double the data and teach the symmetry.
+      IN PROGRESS 2026-12-27: golden's training.csv mirrored in-place to
+      801,494 rows (pre-mirror 400,747-row backup at
+      /tmp/golden_training_400k_backup.csv; regenerable via gen_golden
+      seed 20261225). Bench pending (/tmp/pruning_sweep_results.txt).
 - [ ] **Slide-then-rotate reachability**: the teacher only rotates-then-
       slides, so slide-then-rotate placements are invisible to it; human
       rows can contain them. Decide whether to widen the candidate set.
@@ -164,8 +170,10 @@ slide-then-rotate reachability):
       golden CSV contained orient ∈ {0,1} only. Fixed; golden
       regenerated (100,090 rows, all four orient classes); joint heldout
       40.42% -> 43.28%, bench tree 37.0 -> 41.2 pieces/game.
-- [ ] **Two-ply lookahead at play time** for the first N rows per game
-      (hard openings) falling back to the tree in mid-game.
+- [~] **Two-ply lookahead at play time** for the first N rows per game
+      (hard openings) falling back to the tree in mid-game. IMPLEMENTED
+      2026-12-27: AITETRIS_OPENING_SEARCH=N (UI autoplay + bench; 0=off).
+      Bench pending (/tmp/golden_best.log).
 - [ ] **Level-aware features**: gravity speed feature so the tree can
       learn riskier placements at high levels.
 - [ ] **Replay validation**: bench the tree against recorded golden
