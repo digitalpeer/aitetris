@@ -13,6 +13,44 @@ out the presentation. An experimental synthesized retro soundtrack lives in
 `src/audio.h` (off by default; enable with `--sound` or `AITETRIS_SOUND=1`,
 toggle in game with `s`).
 
+## Screenshots
+
+The startup shell (menu): start-level choice, `NEW GAME`, `TRAIN`, `EXIT`.
+
+![Startup shell](docs/screenshots/menu.png)
+
+Human play (`./build/aitetris play 0`): the 10×18 well with per-piece dither
+textures and the SCORE / LEVEL / LINES / NEXT panel.
+
+![Human play](docs/screenshots/gameplay.png)
+
+Autoplay driven by the built-in perfect-player search actor
+(`./build/aitetris autoplay --actor search`): same UI, no training needed.
+
+![Autoplay, search actor](docs/screenshots/autoplay-search.png)
+
+## Install
+
+Only a C++17 compiler and the ncurses headers are required:
+
+```sh
+# Debian/Ubuntu
+sudo apt install g++ libncurses-dev           # required: compiler + ncurses headers
+sudo apt install cmake alsa-utils python3    # optional: cmake build path, sound, PTY e2e harness
+
+# Fedora/RHEL
+sudo dnf install gcc-c++ ncurses-devel       # (+ cmake, alsa-utils if wanted)
+
+# macOS (Homebrew)
+brew install ncurses                          # (+ cmake if wanted)
+```
+
+- Sound is off by default; `aplay` (alsa-utils) is only needed once enabled.
+- Tree-based autoplay/training additionally needs the C4.5 R8 trainer built
+  from `contrib/` (see [Licensing](#licensing--contrib)); without it the tree
+  actor falls back to a per-column majority baseline, while `play`, `train`
+  and `--actor search` are unaffected.
+
 ## Build
 
 Two equivalent paths; both produce the same binaries:
@@ -22,12 +60,11 @@ Two equivalent paths; both produce the same binaries:
 cmake -B build-cmake && cmake --build build-cmake
 ```
 
-Requirements: C++17 compiler, ncurses headers (`libncurses-dev`), ALSA
-(`aplay`) for sound. Tests:
+Tests:
 
 ```sh
 ./scripts/run-tests.sh                        # laptop path: builds + runs all binaries
-ctest --test-dir build-cmake                    # cmake path (Catch2 v3 via FetchContent)
+cd build-cmake && ctest                        # cmake path (Catch2 v3 via FetchContent)
 ```
 
 Training the tree actor needs the C4.5 R8 trainer in `contrib/` — see
@@ -147,6 +184,70 @@ What that means in practice:
 ./build/aitetris autoplay --actor search   # 6. compare against the oracle
 ```
 
+## Example use cases
+
+Worked end-to-end workflows; per-mode reference above under [Modes](#modes).
+
+### Play normally
+
+```sh
+./build/aitetris play             # human play from level 0
+./build/aitetris play 9           # faster gravity from level 9
+./build/aitetris play 5 --sound   # ...with the retro soundtrack (off by default)
+```
+
+Every game-over is appended to `~/.aitetris/scores.json`
+(suppress with `AITETRIS_NO_SAVE=1`).
+
+### Set up a session
+
+```sh
+./build/aitetris session new mydata        # create + activate a dataset
+./build/aitetris session use mydata        # switch back to it later
+./build/aitetris session list              # rows + last-modified per session
+./build/aitetris session retrain mydata    # retrain the tree from current rows
+./build/aitetris session delete mydata --force
+```
+
+Sessions live under `sessions/<name>/`; set `AITETRIS_SESSIONS` to keep them
+outside the repo, or use `--session NAME` on a single command.
+
+### Train, then autoplay (the teaching loop)
+
+```sh
+./build/aitetris train --session demo           # 1. play; every locked piece = 1 row
+./build/aitetris autoplay --session demo -v    # 2. first run trains the tree, then plays it
+./build/aitetris autoplay --session demo       # 3. later runs reuse the model
+```
+
+Grow the data and watch the agreement climb:
+
+```sh
+./build/mirror_augment demo demo_mirror         # mirrored copy doubles the rows
+./build/aitetris autoplay --session demo_mirror -v
+scripts/bench.sh demo 12 0 20261225            # headless lines/piece benchmark
+```
+
+### Compare the tree against the perfect player
+
+```sh
+./build/aitetris autoplay --session demo        # trained tree actor
+./build/aitetris autoplay --actor search        # oracle ceiling (needs no training)
+scripts/learning-curve.sh                        # heldout agreement vs set size
+```
+
+### Generate training data headlessly (no keyboard)
+
+```sh
+./build/gen_search search 450 1234 24       # teacher-labelled rows, search actor
+./build/gen_dagger dagger 50000 7 100000   # DAgger rounds against the tree
+./build/mirror_augment demo demo_mirror     # horizontal mirror augmentation
+./build/learnability splithalf sessions/demo/training.csv
+```
+
+`learnability` also has `collect-teacher` / `collect-tree` modes that stream
+trajectories for offline analysis (see `tools/learnability.cpp`).
+
 ## Environment variables
 
 | Variable | Effect |
@@ -193,7 +294,7 @@ training data:
 - `docs/` — `SPEC.md` (design + classic fidelity), `TODO.md` (living backlog),
   `training-schema.md` (row schema), `DECISION-TREE.md`, `TEST-PLAN.md`,
   `score-history-design.md`, historical WP notes, `refs/` (reference
-  images)
+  images), `screenshots/` (README screenshots)
 - `contrib/` — **proprietary** C4.5 R8 trainer source (see Licensing)
 - `legacy/` — archived 2002 C++ game; style reference only, never built
 - `data/` — `golden-training.csv` seed dataset
