@@ -282,6 +282,8 @@ trajectories for offline analysis (see `tools/learnability.cpp`).
 | `AITETRIS_C45_OPTS` | extra options passed to the C4.5 trainer |
 | `AITETRIS_SESSIONS` | override the sessions directory |
 | `AITETRIS_LOG_DIR` | override the run-log directory |
+| `AITETRIS_TIEBREAK` | tie-break mode for teacher placement ties (`reservoir` default, `lex` for the A/B in paper §4) |
+| `AITETRIS_TEACHER_PLY` | teacher search depth: 1 = greedy 1-ply, 2 = 1-piece lookahead (teacher-ladder knob) |
 
 ## Dataset & evaluation tooling
 
@@ -312,6 +314,8 @@ training data:
 - `tools/`, `scripts/` — dataset generators, benchmarks, style tooling
 - `docs/` — `SPEC.md` (design + classic fidelity), `TODO.md` (living backlog),
   `training-schema.md` (row schema), `DECISION-TREE.md`, `TEST-PLAN.md`,
+  `paper/PAPER.md` (system paper: architecture, experiments, what worked —
+  regenerate its figures with `docs/paper/make_figs.py`),
   `score-history-design.md`, historical WP notes, `refs/` (reference
   images), `screenshots/` (README screenshots)
 - `contrib/` — **proprietary** C4.5 R8 trainer source (see Licensing)
