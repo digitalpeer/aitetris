@@ -6,10 +6,11 @@
 //
 // Sound is OFF by default (user rule 2026-12-26): enable with the
 // --sound/-s CLI flag, AITETRIS_SOUND=1, or the in-game 's' key.
-// The music is the Korobeiniki (Tetris "type A") theme arranged as chip
-// pulse waves (melody + A2 pedal bass); SFX are square-wave arpeggios
-// (line clear / tetris) and a descending glide (game over). Revert =
-// delete this file and the audio:: hooks in ui.cpp.
+// The music is the Korobeiniki (Tetris "type A") melody transcribed from
+// the user's Game Boy recording, rendered as a monophonic pulse wave
+// (no pedal bass — the recording is a single line); SFX are square-wave
+// arpeggios (line clear / tetris) and a descending glide (game over).
+// Revert = delete this file and the audio:: hooks in ui.cpp.
 #pragma once
 
 #include <atomic>
@@ -152,21 +153,14 @@ std::vector<int16_t> renderTheme()
     pos += n;
   }
 
-  // Bass pedal: continuous A2 square at 12.5% duty, mixed in.
-  double bphase = 0.0;
-  double binc = noteFreq(kBassMidi) / kRate;
-  for (size_t i = 0; i < out.size(); i++)
-  {
-    double b = 0.28 * pulseSample(std::fmod(bphase, 1.0), 0.125);
-    out[i] = static_cast<int16_t>(clamp16(out[i] + b * kFullScale));
-    bphase += binc;
-  }
+  // (User recording is monophonic melody-only: the A2 pedal drone was
+  // removed 2026-12-27 to match it. Re-add a pedal here if ever wanted.)
 
   // Gentle one-pole low-pass to tame square-wave aliasing buzz. Raise
   // kLpCutoffHz toward 11000 for a brighter, harsher edge.
   {
     constexpr double kPi = 3.14159265358979323846;
-    constexpr double kLpCutoffHz = 3500.0;
+    constexpr double kLpCutoffHz = 8000.0;
     const double a = 1.0 - std::exp(-2.0 * kPi * kLpCutoffHz / kRate);
     double y = 0.0;
     for (auto& s : out)

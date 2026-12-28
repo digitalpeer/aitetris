@@ -271,13 +271,12 @@ void draw(const Game& game, bool paused, bool quitConfirm)
   // piece+1, so every piece type keeps its own dithered texture.
   drawBorder(oy, ox, kBoardWidth * 2 + 2, kBoardHeight + 2);
 
-  // Mode indicator (user request 2026-12-25): embedded in the board's
-  // top border like the panel box labels. Normal play leaves g_modeLabel
-  // empty -> nothing drawn.
-  if (!g_modeLabel.empty())
+  // Title row (user request 2026-12-27: play mode gets the title back,
+  // saying "AiTetris"). Mode labels (train etc.) override it.
+  std::string label = g_modeLabel.empty() ? std::string("AiTetris")
+                                          : g_modeLabel;
   {
     const int bw = kBoardWidth * 2 + 2;
-    std::string label = g_modeLabel;
     if (static_cast<int>(label.size()) > bw - 2)
       label.resize(static_cast<size_t>(bw - 2));
     attron(textAttr(A_BOLD));
@@ -618,7 +617,7 @@ void drawMainMenu(int selected)
   // Title row, blocky retro feel. Bold accent only; visibility comes from
   // textAttr()'s explicit pair, not from reverse video (user feedback
   // 2026-12-25: pin fg+bg instead of inverting them).
-  const char* title = "A I T E T R I S";  // user request 2026-12-25
+  const char* title = "AiTetris";  // user request 2026-12-27
   attron(textAttr(A_BOLD));
   mvaddstr(y, x + (w - static_cast<int>(std::strlen(title))) / 2, title);
   attroff(textAttr(A_BOLD));
