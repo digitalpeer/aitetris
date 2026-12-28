@@ -29,3 +29,8 @@ build-cmake/
 
 # CMake test scratch (ctest working dirs)
 Testing/
+
+# Audio recordings/rendered theme WAVs — local reference only; the GB
+# recordings are not distributable, and the theme is synthesised by
+# src/audio.h at runtime, so no audio assets are needed in the repo.
+*.wav
