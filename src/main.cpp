@@ -287,6 +287,16 @@ int main(int argc, char** argv)
         return 0;
       }
 
+      // Table with column headers; the name column is sized to the
+      // longest session name so everything lines up.
+      size_t nameW = 4; // header word "name"
+      for (const auto& info : infos)
+        if (info.name.size() > nameW)
+          nameW = info.name.size();
+
+      std::printf("%-2s %-*s %10s %10s %8s  %s\n", "",
+                  static_cast<int>(nameW), "name", "rows", "top",
+                  "lines/pc", "modified");
       for (const auto& info : infos)
       {
         char top[32];
@@ -296,12 +306,13 @@ int main(int argc, char** argv)
           std::snprintf(top, sizeof(top), "-");
         char eff[32];
         if (info.rows > 0)
-          std::snprintf(eff, sizeof(eff), "%6.3f", info.linesPerPiece);
+          std::snprintf(eff, sizeof(eff), "%8.3f", info.linesPerPiece);
         else
-          std::snprintf(eff, sizeof(eff), "-");
-        std::printf("%s%-16s %8zu rows  top %10s  eff %6s  %s\n",
-                    info.active ? "*" : " ", info.name.c_str(), info.rows,
-                    top, eff, info.lastModified.c_str());
+          std::snprintf(eff, sizeof(eff), "%8s", "-");
+        std::printf("%-2s %-*s %10zu %10s %s  %s\n",
+                    info.active ? "*" : "", static_cast<int>(nameW),
+                    info.name.c_str(), info.rows, top, eff,
+                    info.lastModified.c_str());
       }
       return 0;
     }
