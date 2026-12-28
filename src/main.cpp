@@ -235,6 +235,7 @@ int main(int argc, char** argv)
         verbose = true;
         continue;
       }
+
       if (std::strcmp(argv[i], "--sound") == 0 ||
           std::strcmp(argv[i], "-s") == 0)
         continue;  // sound flag: handled globally in main()
@@ -328,12 +329,13 @@ int main(int argc, char** argv)
           std::snprintf(eff, sizeof(eff), "%8.3f", info.linesPerPiece);
         else
           std::snprintf(eff, sizeof(eff), "%8s", "-");
-        std::printf("%-2s %-*s %10zu %10s %s %5s  %s\n",
+        std::printf("%-2s %-*s %10zu %10s %s %7s  %s\n",
                     info.active ? "*" : "", static_cast<int>(nameW),
                     info.name.c_str(), info.rows, top, eff,
                     info.modelType.empty() ? "-" : info.modelType.c_str(),
                     info.lastModified.c_str());
       }
+
       return 0;
     }
 
@@ -388,7 +390,7 @@ int main(int argc, char** argv)
       {
         const tetris::NetTrainResult res =
             tetris::trainNet(rows, tetris::sessionDir(name), "model",
-                             tetris::netOptionsFromEnv());
+                             tetris::netOptionsForSession(name));
         std::cout << (res.ok ? "trained: " : "FAILED: ") << res.rowsIn
                   << " rows (backend=net); log: " << res.logPath
                   << (res.ok ? "" : "; " + res.err) << "\n";

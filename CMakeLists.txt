@@ -126,4 +126,10 @@ add_test(NAME test_net COMMAND test_net)
 
 add_executable(test_audio tests/test_audio.cpp)
 target_link_libraries(test_audio PRIVATE tetris_core Catch2::Catch2WithMain)
+# audio.h's ensureReady() uses std::call_once -> pthread_once. The ref is
+# weak, so --as-needed drops a plain -lpthread from DT_NEEDED and the
+# unresolved stub returns -1; -pthread keeps libpthread needed (as in
+# build.sh, which links the game with -pthread).
+target_compile_options(test_audio PRIVATE -pthread)
+target_link_options(test_audio PRIVATE -pthread)
 add_test(NAME test_audio COMMAND test_audio)

@@ -222,6 +222,35 @@ void noteTopScore(const std::string& name, long long score)
   if (out) out << score << "\n";
 }
 
+// True when training.csv is older than the session's current model file
+// of the selected backend: the model already reflects every recorded
+// row, so autoplay can reuse it instead of retraining (user question
+// 2026-12-26: "why is training running when entering autoplay?").
+// For the net backend, a model.opts newer than the model also marks it
+// stale: editing the hyperparameters must not be silently ignored.
+bool modelFresh(const std::string& sessionName,
+                const std::string& modelFile)
+{
+  const std::string csv = trainingCsvPath(sessionName);
+  struct stat csvSt {};
+  if (stat(csv.c_str(), &csvSt) != 0)
+    return false;  // no rows yet: nothing to be fresh about
+
+  struct stat st {};
+  if (stat((sessionDir(sessionName) + "/" + modelFile).c_str(), &st) != 0)
+    return false;  // no model of this backend yet
+
+  if (modelFile == "model.net")
+  {
+    struct stat optsSt {};
+    if (stat((sessionDir(sessionName) + "/model.opts").c_str(), &optsSt) == 0 &&
+        optsSt.st_mtime > st.st_mtime)
+      return false;  // hyperparameters changed since training
+  }
+
+  return st.st_mtime >= csvSt.st_mtime;
+}
+
 std::vector<SessionInfo> listSessions()
 {
   std::vector<SessionInfo> out;
@@ -238,11 +267,15 @@ std::vector<SessionInfo> listSessions()
     info.name = name;
     info.active = (name == active);
     info.topScore = topScore(name);  // -1 when never autoplayed
-    // Which backend does this session hold? (one type at a time)
-    if (isFile(join(sessionDir(name), "model.tree")))
-      info.modelType = "tree";
-    else if (isFile(join(sessionDir(name), "model.net")))
-      info.modelType = "net";
+    // Which backends does this session hold? (both may coexist)
+    {
+      std::string types;
+      if (isFile(join(sessionDir(name), "model.tree")))
+        types = "tree";
+      if (isFile(join(sessionDir(name), "model.net")))
+        types += types.empty() ? "net" : "+net";
+      info.modelType = types;
+    }
 
     // Last-activity stamp: newest mtime of training.csv / model files.
     {
@@ -282,6 +315,7 @@ std::vector<SessionInfo> listSessions()
         linesSum += row.lines;
       }
     }
+
     if (info.rows > 0)
       info.linesPerPiece = static_cast<double>(linesSum) /
                            static_cast<double>(info.rows);

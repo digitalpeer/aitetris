@@ -547,6 +547,7 @@ void playSession(Game& game, SessionRecorder* rec = nullptr)
         quit = true;
         break;  // The quit path records the score (end-of-loop save).
       }
+
       if (overKey == 'u' && rec != nullptr && game.canUndo())
       {
         // Train-mode rescue (user request 2026-12-27): rewind into the
@@ -561,6 +562,7 @@ void playSession(Game& game, SessionRecorder* rec = nullptr)
         prevLines = game.lines();
         continue;
       }
+
       // Restart: the lost game's score is recorded here (user rule
       // 2026-12-25: game over OR quit both record a score).
       saveScoreHistory(game);
@@ -871,6 +873,7 @@ void drawLoadProgress(size_t cases, double elapsedMs, double estMs, bool done,
       "\u258A",  // ▊ three quarters
       "\u2589",  // ▉ seven eighths
   };
+
   const double filled = frac * barW;
   int full = (int)filled;
   if (full > barW)
@@ -881,6 +884,7 @@ void drawLoadProgress(size_t cases, double elapsedMs, double estMs, bool done,
     ++full;
     eighths = 0;
   }
+
   std::string bar;
   bar.reserve((size_t)barW * 3);
   int cells = full;
@@ -891,11 +895,13 @@ void drawLoadProgress(size_t cases, double elapsedMs, double estMs, bool done,
     bar += kLeftBlocks[eighths - 1];
     ++cells;
   }
+
   while (cells < barW)
   {
     bar += "\u2591";  // ░ light shade track
     ++cells;
   }
+
   mvprintw(y, x, "%s on %zu cases", what.c_str(), cases);
   clrtoeol();
   mvprintw(y + 1, x, "[%s] %3d%%", bar.c_str(), (int)(frac * 100));
@@ -917,8 +923,8 @@ void drawLoadProgress(size_t cases, double elapsedMs, double estMs, bool done,
 // autonomously — one model-guided action per piece (rotate to the goal
 // orientation class, slide to the goal alignment column, then drop).
 // modelBackend selects the classifier seam: "tree" (C4.5, default) or
-// "net" (the hand-written MLP, docs/nn-plan.md). Training one backend
-// deletes the other's model file, so a session holds exactly one type.
+// "net" (the hand-written MLP, docs/nn-plan.md). Both model types may
+// coexist in a session directory; the flag picks the backend.
 // AITETRIS_SKIP_TRAIN=1 reuses the existing model files instead of
 // retraining (protects a good tree from being overwritten).
 // Retraining is skipped automatically when training.csv is older than
@@ -926,25 +932,6 @@ void drawLoadProgress(size_t cases, double elapsedMs, double estMs, bool done,
 // forces a rebuild. Degrades gracefully: no rows/tools -> drop-at-spawn;
 // dead predictor -> majority class. q/Esc quits; game over restarts
 // automatically.
-// True when training.csv is older than the session's current model file
-// of the selected backend: the model already reflects every recorded
-// row, so autoplay can reuse it instead of retraining (user question
-// 2026-12-26: "why is training running when entering autoplay?").
-static bool modelFresh(const std::string& sessionName,
-                       const std::string& modelFile)
-{
-  const std::string csv = trainingCsvPath(sessionName);
-  struct stat csvSt {};
-  if (stat(csv.c_str(), &csvSt) != 0)
-    return false;  // no rows yet: nothing to be fresh about
-
-  struct stat st {};
-  if (stat((sessionDir(sessionName) + "/" + modelFile).c_str(), &st) != 0)
-    return false;  // no model of this backend yet
-
-  return st.st_mtime >= csvSt.st_mtime;
-}
-
 void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
                      bool searchActor, const std::string& modelBackend)
 {
@@ -1030,7 +1017,7 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
     std::atomic<bool> done{false};
     TrainResult train;
     NetTrainResult netTrain;
-    const NetTrainOptions netOpts = netOptionsFromEnv();
+    const NetTrainOptions netOpts = netOptionsForSession(sessionName);
     std::thread worker([&]
     {
       if (useNet)
@@ -1250,6 +1237,7 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
         ch = getch();
         continue;
       }
+
       if (ch == 'q' || ch == 27)
       {
         quit = true;
@@ -1382,6 +1370,7 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
     saveScoreHistory(game, "autoplay");
     noteAutoplayTopScore(sessionName, game);
   }
+
   g_modeLabel.clear();
   audio::musicStop();
   endwin();

@@ -524,15 +524,9 @@ TrainResult trainOneModel(const C45Tools& tools, const std::vector<FeatureRow>& 
 TrainResult trainC45(const C45Tools& tools, const std::vector<FeatureRow>& rows,
                      const std::string& dir, const std::string& stem)
 {
-  TrainResult res = trainOneModel(tools, rows, dir, stem, classOh);
-  if (res.ok)
-  {
-    // One session, one model type: a successfully trained tree retires
-    // any net weights from the same session (trainNet does the reverse).
-    std::remove((dir + "/" + stem + ".net").c_str());
-  }
-
-  return res;
+  // Both model types may coexist in a session directory: training the
+  // tree leaves any model.net in place (and vice versa).
+  return trainOneModel(tools, rows, dir, stem, classOh);
 }
 
 void dumpRules(const std::string& rulesPath, std::ostream& out)

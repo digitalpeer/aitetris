@@ -11,8 +11,13 @@
 
 #include <cstdlib>
 #include <cstddef>
+#include <ctime>
+#include <fstream>
 #include <string>
 #include <vector>
+
+#include <fcntl.h>
+#include <sys/stat.h>
 
 namespace
 {
@@ -270,4 +275,58 @@ TEST_CASE("truncateLastTrainingRow removes the newest row")
   REQUIRE(tetris::truncateLastTrainingRow("trunc"));
   REQUIRE(tetris::loadTrainingRows("trunc").empty());
   REQUIRE_FALSE(tetris::truncateLastTrainingRow("trunc"));
+}
+
+TEST_CASE("modelFresh gates on csv and opts mtimes", "[session]")
+{
+  setenv("AITETRIS_SESSIONS", freshRoot("fresh").c_str(), 1);
+  tetris::ensureSession("s1");
+
+  const std::string dir = tetris::sessionDir("s1");
+  const std::string csv = tetris::trainingCsvPath("s1");
+  const std::string net = dir + "/model.net";
+  const std::string tree = dir + "/model.tree";
+  const std::string opts = dir + "/model.opts";
+
+  auto setMtime = [](const std::string& path, time_t t)
+  {
+    struct timespec times[2];
+    times[0].tv_sec = t;
+    times[0].tv_nsec = 0;
+    times[1].tv_sec = t;
+    times[1].tv_nsec = 0;
+    REQUIRE(utimensat(AT_FDCWD, path.c_str(), times, 0) == 0);
+  };
+  auto write = [](const std::string& path)
+  {
+    std::ofstream f(path);
+    REQUIRE(f.good());
+    f << "x\n";
+  };
+
+  write(csv);
+  write(net);
+  write(tree);
+
+  setMtime(csv, 1000);
+  setMtime(net, 2000);
+  setMtime(tree, 2000);
+  REQUIRE(tetris::modelFresh("s1", "model.net"));
+  REQUIRE(tetris::modelFresh("s1", "model.tree"));
+
+  // New rows recorded since training -> stale for both backends.
+  setMtime(csv, 3000);
+  REQUIRE_FALSE(tetris::modelFresh("s1", "model.net"));
+  REQUIRE_FALSE(tetris::modelFresh("s1", "model.tree"));
+
+  // csv old again; editing model.opts invalidates only the net.
+  setMtime(csv, 1000);
+  write(opts);
+  setMtime(opts, 4000);
+  REQUIRE_FALSE(tetris::modelFresh("s1", "model.net"));
+  REQUIRE(tetris::modelFresh("s1", "model.tree"));
+
+  // Retrained net (newer than opts) is fresh again.
+  setMtime(net, 5000);
+  REQUIRE(tetris::modelFresh("s1", "model.net"));
 }

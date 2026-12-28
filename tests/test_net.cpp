@@ -5,17 +5,23 @@
 // round-trip bit-identically, its orientation head is masked exactly
 // (illegal classes get zero gradient), and training is deterministic
 // for a fixed seed. Plus the trainNet() file contract: model.net +
-// model.train.log written, the tree's artifacts deleted.
+// model.train.log written, the tree's artifacts left in place (both
+// model types coexist in a session).
 #include "feature_rows.h"
 #include "net.h"
 #include "net_model.h"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <string>
 #include <vector>
+
+#include <sys/stat.h>
+#include <unistd.h>
 
 namespace
 {
@@ -202,14 +208,14 @@ TEST_CASE("training is deterministic for a fixed seed", "[net]")
     REQUIRE(a.params()[i] == b.params()[i]);
 }
 
-TEST_CASE("trainNet writes model files and deletes the tree's", "[net]")
+TEST_CASE("trainNet writes model files and leaves the tree's in place", "[net]")
 {
   char tmpl[] = "/tmp/aitetris_test_net_dir_XXXXXX";
   const char* dir = mkdtemp(tmpl);
   REQUIRE(dir != nullptr);
   const std::string d(dir);
 
-  // A stale tree + rules file must be retired by net training.
+  // A tree + rules file must survive net training (both coexist).
   {
     std::FILE* f = std::fopen((d + "/model.tree").c_str(), "wb");
     REQUIRE(f != nullptr);
@@ -236,7 +242,7 @@ TEST_CASE("trainNet writes model files and deletes the tree's", "[net]")
   REQUIRE(res.rowsVal > 0);
   REQUIRE(res.epochsDone == 30);
 
-  // Model files written, tree artifacts deleted.
+  // Model files written, tree artifacts left in place (coexistence).
   std::FILE* f = std::fopen((d + "/model.net").c_str(), "rb");
   REQUIRE(f != nullptr);
   std::fclose(f);
@@ -244,9 +250,11 @@ TEST_CASE("trainNet writes model files and deletes the tree's", "[net]")
   REQUIRE(f != nullptr);
   std::fclose(f);
   f = std::fopen((d + "/model.tree").c_str(), "rb");
-  REQUIRE(f == nullptr);
+  REQUIRE(f != nullptr);
+  std::fclose(f);
   f = std::fopen((d + "/rules.txt").c_str(), "rb");
-  REQUIRE(f == nullptr);
+  REQUIRE(f != nullptr);
+  std::fclose(f);
 
   // The trained weights classify through the seam, with legal digits.
   tetris::NetPredictor pred(d + "/model.net");
@@ -265,5 +273,57 @@ TEST_CASE("trainNet writes model files and deletes the tree's", "[net]")
 
   std::remove((d + "/model.net").c_str());
   std::remove((d + "/model.train.log").c_str());
+  std::remove((d + "/model.tree").c_str());
+  std::remove((d + "/rules.txt").c_str());
+  std::remove(tmpl);
+}
+
+TEST_CASE("netOptionsForSession reads model.opts; env wins", "[net]")
+{
+  char tmpl[] = "/tmp/aitetris_test_net_opts_XXXXXX";
+  const char* root = mkdtemp(tmpl);
+  REQUIRE(root != nullptr);
+  const std::string d(root);
+
+  // Isolate the sessions root and clear inherited env overrides.
+  setenv("AITETRIS_SESSIONS", root, 1);
+  const char* envNames[] = {"AITETRIS_NET_HIDDEN", "AITETRIS_NET_EPOCHS",
+                            "AITETRIS_NET_BATCH", "AITETRIS_NET_LR",
+                            "AITETRIS_NET_SEED"};
+  for (const char* n : envNames)
+    unsetenv(n);
+
+  REQUIRE(mkdir((d + "/s1").c_str(), 0755) == 0);
+  {
+    std::ofstream opts(d + "/s1/model.opts");
+    REQUIRE(opts.good());
+    opts << "# per-session net options\n"
+         << "hidden=7\nepochs=9\nbatch=64\nlr=0.05\nseed=42\n"
+         << "bogus=ignored\n";
+  }
+
+  tetris::NetTrainOptions o = tetris::netOptionsForSession("s1");
+  REQUIRE(o.hidden == 7);
+  REQUIRE(o.epochs == 9);
+  REQUIRE(o.batchSize == 64);
+  REQUIRE(o.lr == Catch::Approx(0.05));
+  REQUIRE(o.seed == 42u);
+
+  // Env overrides win over the file.
+  setenv("AITETRIS_NET_HIDDEN", "999", 1);
+  o = tetris::netOptionsForSession("s1");
+  REQUIRE(o.hidden == 999);
+  unsetenv("AITETRIS_NET_HIDDEN");
+
+  // Unknown session (no file) -> compiled defaults.
+  o = tetris::netOptionsForSession("no-such-session");
+  REQUIRE(o.hidden == 32);
+  REQUIRE(o.epochs == 20);
+
+  for (const char* n : envNames)
+    unsetenv(n);
+  unsetenv("AITETRIS_SESSIONS");
+  std::remove((d + "/s1/model.opts").c_str());
+  rmdir((d + "/s1").c_str());
   std::remove(tmpl);
 }

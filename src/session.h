@@ -35,6 +35,12 @@ void setActiveSession(const std::string& name);
 
 std::string sessionDir(const std::string& name);
 std::string trainingCsvPath(const std::string& name);
+// True when the session's training.csv is older than its model file
+// ("model.tree" / "model.net"): the model already reflects every
+// recorded row, so autoplay can reuse it instead of retraining. For
+// the net, a model.opts newer than the model also marks it stale.
+bool modelFresh(const std::string& sessionName,
+                const std::string& modelFile);
 std::string rulesTxtPath(const std::string& name);
 std::string topScorePath(const std::string& name);
 

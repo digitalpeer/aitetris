@@ -20,7 +20,9 @@ project wants for teaching.
 - Input: one-hot piece (7) + one-hot next (7) + heights[10]/20 + holes +
   bumpiness = 26 dims. One-hot is the textbook treatment of the two
   categorical inputs and costs three lines.
-- Hidden: 32 tanh units (env-tunable `AITETRIS_NET_HIDDEN`).
+- Hidden: 32 tanh units by default; per-session `model.opts` (keys:
+  hidden, epochs, batch, lr, seed) or `AITETRIS_NET_*` env vars (env wins).
+  Editing `model.opts` marks the session's net stale -> next run retrains.
 - Outputs: two softmax heads — orientation class (4 logits, masked per
   piece to the legal class count: O=1, I/S/Z=2, L/J/T=4) and final
   left-edge column (10 logits). Loss = sum of the two cross-entropies.
@@ -44,13 +46,13 @@ a full training run lands in minutes, comparable to one R8 config.
   save/load round-trip bit-identical predictions; orientation masking
   respects legal class counts; determinism.
 
-## Session type ("once trained, keep one type")
+## Session type ("once trained, keep both")
 
-- On-disk: tree writes `model.tree`, net writes `model.net`; training one
-  type **deletes the other** model file, so a session holds exactly one.
+- On-disk: tree writes `model.tree` + `rules.txt`, net writes `model.net`;
+  both may coexist in one session — `--model tree|net` picks the backend.
   `rules.txt` stays tree-only; net writes `net.stats` (loss curve).
-- `SessionInfo` gains `modelType` ("tree"/"net"), derived from which
-  model file exists (cannot go stale).
+- `SessionInfo` gains `modelType` ("tree"/"net"/"tree+net"), derived from
+  which model files exist (cannot go stale).
 - `aitetris session list` prints the type column; in-game session list
   (if present) likewise.
 

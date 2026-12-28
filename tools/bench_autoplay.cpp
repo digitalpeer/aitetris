@@ -255,6 +255,7 @@ int main(int argc, char** argv)
   // AITETRIS_SKIP_TRAIN=1 uses the model files as-is (e.g. a tree
   // produced by an external trainer such as C4.5 R8).
   const bool skipTrain = std::getenv("AITETRIS_SKIP_TRAIN") != nullptr;
+  const bool forceTrain = std::getenv("AITETRIS_FORCE_TRAIN") != nullptr;
   tetris::C45Tools tools;
   std::string toolsErr;
   const bool haveTools = tetris::findC45Tools(tools, toolsErr);
@@ -264,9 +265,13 @@ int main(int argc, char** argv)
   {
     modelNote = "perfect player: 2-ply search actor (no tree)";
   }
-  else if (netActor && skipTrain)
+  else if (netActor && (skipTrain ||
+                        (!forceTrain &&
+                         tetris::modelFresh(sessionName, "model.net"))))
   {
-    modelNote = "skip-train: using existing model files";
+    modelNote = skipTrain ? "skip-train: using existing model files"
+                          : "model up-to-date with training.csv "
+                            "(AITETRIS_FORCE_TRAIN=1 to retrain)";
     predictor.reset(new tetris::NetPredictor(
         tetris::sessionDir(sessionName) + "/model.net"));
   }
@@ -275,7 +280,7 @@ int main(int argc, char** argv)
     // In-process MLP training (no external trainer involved).
     const tetris::NetTrainResult nr =
         tetris::trainNet(rows, tetris::sessionDir(sessionName), "model",
-                         tetris::netOptionsFromEnv());
+                         tetris::netOptionsForSession(sessionName));
     if (nr.ok)
     {
       modelNote = "trained: rowsIn=" + std::to_string(nr.rowsIn) +
@@ -287,9 +292,12 @@ int main(int argc, char** argv)
     else
       modelNote = "net training failed: " + nr.err;
   }
-  else if (skipTrain)
+  else if (skipTrain || (!forceTrain &&
+                         tetris::modelFresh(sessionName, "model.tree")))
   {
-    modelNote = "skip-train: using existing model files";
+    modelNote = skipTrain ? "skip-train: using existing model files"
+                          : "model up-to-date with training.csv "
+                            "(AITETRIS_FORCE_TRAIN=1 to retrain)";
     predictor.reset(new tetris::Predictor(tools,
                                           tetris::sessionDir(sessionName),
                                           "model"));

@@ -1,9 +1,8 @@
 // net_model.h — net-backend training + the RowClassifier seam impl.
 //
 // trainNet() mirrors trainC45() (src/c45.h): rows in, model files out,
-// loss curve logged. A session holds exactly one model type — training
-// the net deletes the tree's model file and vice versa, so autoplay and
-// `session list` can never mix the two backends up.
+// loss curve logged. A session may hold both a tree and a net side by
+// side; `--model tree|net` picks the backend at play time.
 #ifndef TETRIS_NET_MODEL_H
 #define TETRIS_NET_MODEL_H
 
@@ -30,6 +29,10 @@ struct NetTrainOptions
 // overrides applied when present and valid.
 NetTrainOptions netOptionsFromEnv();
 
+// Compiled defaults, then <sessionDir>/model.opts (key=value lines:
+// hidden, epochs, batch, lr, seed), then env overrides — env wins.
+NetTrainOptions netOptionsForSession(const std::string& sessionName);
+
 struct NetTrainResult
 {
   bool ok = false;
@@ -45,9 +48,8 @@ struct NetTrainResult
 };
 
 // Trains an MLP on rows: writes <dir>/<stem>.net (plain-text weights)
-// and appends the per-epoch loss curve to <dir>/<stem>.train.log. On
-// success the tree's model files (<dir>/<stem>.tree, <dir>/rules.txt)
-// are removed — one session, one model type.
+// and appends the per-epoch loss curve to <dir>/<stem>.train.log.
+// Tree artifacts in the same directory are left untouched.
 NetTrainResult trainNet(const std::vector<FeatureRow>& rows,
                         const std::string& dir, const std::string& stem,
                         const NetTrainOptions& opts);
