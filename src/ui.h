@@ -21,12 +21,15 @@ void runShell();
 // feature+label row to sessions/<name>/training.csv (SPEC §6).
 void runTrainLoop(Game& game, const std::string& sessionName);
 
-// Autoplay: batch-train C4.5 from the session CSV, then drive the game
-// autonomously. verbose (-v) dumps the rule set before play starts.
-// searchActor=true selects the built-in perfect player (2-ply search
-// over all placements) instead of the decision tree.
+// Autoplay: batch-train from the session CSV, then drive the game
+// autonomously. verbose (-v) dumps the rule set before play starts
+// (tree backend only). searchActor=true selects the built-in perfect
+// player (2-ply search over all placements). modelBackend selects the
+// classifier seam: "tree" (C4.5, default) or "net" (hand-written MLP,
+// docs/nn-plan.md).
 void runAutoplayLoop(Game& game, const std::string& sessionName,
-                     bool verbose, bool searchActor = false);
+                     bool verbose, bool searchActor = false,
+                     const std::string& modelBackend = "tree");
 
 }  // namespace tetris
 

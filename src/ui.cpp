@@ -14,8 +14,10 @@
 
 #include "audio.h"
 #include "c45.h"
+#include "classify.h"
 #include "feature_rows.h"
 #include "game.h"
+#include "net_model.h"
 #include "placement.h"
 #include "runlog.h"
 #include "score_history.h"
@@ -44,6 +46,11 @@ const int kFrameMs = 16;
 // snaps to 100% when the trainer actually exits.
 const double kTrainMsPerCase = 0.58;
 const double kTrainStartupMs = 1500.0;
+
+// Neural-net training pacing for the progress bar: measured ms per
+// training row per epoch (single-threaded dense MLP on the laptop CPU).
+// Only used to pace the bar; the bar snaps to 100% when training ends.
+const double kNetMsPerRowEpoch = 0.004;
 
 // Right-panel geometry (panel layout: SCORE / LEVEL / LINES / NEXT).
 // The whole play layout — bordered board (kBoardWidth*2 + 2 cols),
@@ -840,7 +847,7 @@ void runTrainLoop(Game& game, const std::string& sessionName)
 // and a status note. Painted by the main thread while the batch trainer
 // runs on a worker thread, so loading never looks like a dead terminal.
 void drawLoadProgress(size_t cases, double elapsedMs, double estMs, bool done,
-                      const std::string& note)
+                      const std::string& note, const std::string& what)
 {
   const int maxy = getmaxy(stdscr), maxx = getmaxx(stdscr);
   const int w = std::max(24, std::min(72, maxx - 4));
@@ -889,7 +896,7 @@ void drawLoadProgress(size_t cases, double elapsedMs, double estMs, bool done,
     bar += "\u2591";  // ░ light shade track
     ++cells;
   }
-  mvprintw(y, x, "Training C4.5 on %zu cases", cases);
+  mvprintw(y, x, "%s on %zu cases", what.c_str(), cases);
   clrtoeol();
   mvprintw(y + 1, x, "[%s] %3d%%", bar.c_str(), (int)(frac * 100));
   clrtoeol();
@@ -909,47 +916,41 @@ void drawLoadProgress(size_t cases, double elapsedMs, double estMs, bool done,
 // Autoplay: batch-train from the session CSV, then drive the game
 // autonomously — one model-guided action per piece (rotate to the goal
 // orientation class, slide to the goal alignment column, then drop).
+// modelBackend selects the classifier seam: "tree" (C4.5, default) or
+// "net" (the hand-written MLP, docs/nn-plan.md). Training one backend
+// deletes the other's model file, so a session holds exactly one type.
 // AITETRIS_SKIP_TRAIN=1 reuses the existing model files instead of
 // retraining (protects a good tree from being overwritten).
 // Retraining is skipped automatically when training.csv is older than
-// the current model files (nothing new to learn); AITETRIS_FORCE_TRAIN=1
+// the current model file (nothing new to learn); AITETRIS_FORCE_TRAIN=1
 // forces a rebuild. Degrades gracefully: no rows/tools -> drop-at-spawn;
 // dead predictor -> majority class. q/Esc quits; game over restarts
 // automatically.
-// True when training.csv is older than the newest model file in the
-// session dir: the current model already reflects every recorded row,
-// so autoplay can reuse it instead of retraining (user question
+// True when training.csv is older than the session's current model file
+// of the selected backend: the model already reflects every recorded
+// row, so autoplay can reuse it instead of retraining (user question
 // 2026-12-26: "why is training running when entering autoplay?").
-static bool modelFresh(const std::string& sessionName)
+static bool modelFresh(const std::string& sessionName,
+                       const std::string& modelFile)
 {
   const std::string csv = trainingCsvPath(sessionName);
   struct stat csvSt {};
   if (stat(csv.c_str(), &csvSt) != 0)
     return false;  // no rows yet: nothing to be fresh about
-  const std::string dir = sessionDir(sessionName);
-  time_t modelMtime = 0;
-  DIR* d = opendir(dir.c_str());
-  if (d == nullptr)
-    return false;
-  struct dirent* ent;
-  while ((ent = readdir(d)) != nullptr)
-  {
-    if (std::strncmp(ent->d_name, "model", 5) != 0)
-      continue;
-    struct stat st {};
-    if (stat((dir + "/" + ent->d_name).c_str(), &st) == 0)
-      modelMtime = std::max(modelMtime, st.st_mtime);
-  }
 
-  closedir(d);
-  return modelMtime >= csvSt.st_mtime;
+  struct stat st {};
+  if (stat((sessionDir(sessionName) + "/" + modelFile).c_str(), &st) != 0)
+    return false;  // no model of this backend yet
+
+  return st.st_mtime >= csvSt.st_mtime;
 }
 
 void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
-                     bool searchActor)
+                     bool searchActor, const std::string& modelBackend)
 {
-  // ---- Batch training pipeline (SPEC §6): rows -> trainer -> .tree ----
+  // ---- Batch training pipeline (SPEC §6): rows -> trainer -> model ----
   // The search actor (built-in perfect player) needs no rows at all.
+  const bool useNet = (modelBackend == "net");
   std::vector<FeatureRow> rows;
   if (!searchActor)
     rows = loadTrainingRows(sessionName);
@@ -958,14 +959,36 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
   C45Tools tools;
   std::string toolsErr;
   const bool haveTools = findC45Tools(tools, toolsErr);
-  std::unique_ptr<Predictor> predictor;
+  std::unique_ptr<RowClassifier> predictor;
   std::string modelNote;
   bool doTrain = false;
   if (searchActor)
   {
     modelNote = "perfect player: 2-ply search actor (no tree)";
   }
-  else if (skipTrain || (!forceTrain && modelFresh(sessionName)))
+  else if (useNet)
+  {
+    // Net backend: no external trainer needed — training is in-process.
+    if (skipTrain || (!forceTrain && modelFresh(sessionName, "model.net")))
+    {
+      modelNote = skipTrain ? "skip-train: using existing model files"
+                            : "model up-to-date with training.csv "
+                              "(AITETRIS_FORCE_TRAIN=1 to retrain)";
+      predictor.reset(
+          new NetPredictor(sessionDir(sessionName) + "/model.net"));
+      if (!predictor->alive())
+        modelNote += " (no usable model - majority-class fallback)";
+    }
+    else if (rows.empty())
+    {
+      modelNote = "no training rows - dropping pieces at spawn";
+    }
+    else
+    {
+      doTrain = true;  // trained below, behind the progress bar
+    }
+  }
+  else if (skipTrain || (!forceTrain && modelFresh(sessionName, "model.tree")))
   {
     modelNote = skipTrain ? "skip-train: using existing model files"
                           : "model up-to-date with training.csv "
@@ -992,7 +1015,7 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
     std::printf("aitetris autoplay - session '%s'\n", sessionName.c_str());
     std::printf("training rows: %zu\n", rows.size());
     std::printf("%s\n", modelNote.c_str());
-    if (!rows.empty())
+    if (!useNet && !rows.empty())
       dumpRules(rulesTxtPath(sessionName), std::cout);
     std::printf("-- press Enter to start; q/Esc stops --\n");
     std::fflush(stdout);
@@ -1006,14 +1029,22 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
     // bar, so loading never looks like a dead terminal.
     std::atomic<bool> done{false};
     TrainResult train;
+    NetTrainResult netTrain;
+    const NetTrainOptions netOpts = netOptionsFromEnv();
     std::thread worker([&]
     {
-      train = trainC45(tools, rows, sessionDir(sessionName), "model");
+      if (useNet)
+        netTrain = trainNet(rows, sessionDir(sessionName), "model", netOpts);
+      else
+        train = trainC45(tools, rows, sessionDir(sessionName), "model");
       done.store(true);
     });
     const auto t0 = std::chrono::steady_clock::now();
     const double estMs =
-        kTrainStartupMs + (double)rows.size() * kTrainMsPerCase;
+        useNet
+            ? (double)rows.size() * netOpts.epochs * kNetMsPerRowEpoch
+            : kTrainStartupMs + (double)rows.size() * kTrainMsPerCase;
+    const std::string what = useNet ? "Training neural net" : "Training C4.5";
     while (!done.load())
     {
       const double elapsed =
@@ -1021,7 +1052,9 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
               std::chrono::steady_clock::now() - t0)
               .count();
       drawLoadProgress(rows.size(), elapsed, estMs, false,
-                       "trainer running in background");
+                       useNet ? "net training in progress"
+                              : "trainer running in background",
+                       what);
       std::this_thread::sleep_for(std::chrono::milliseconds(80));
     }
 
@@ -1030,7 +1063,25 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
         std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - t0)
             .count();
-    if (train.ok)
+    if (useNet)
+    {
+      if (netTrain.ok)
+      {
+        predictor.reset(new NetPredictor(netTrain.weightsPath));
+        modelNote = "model trained on " +
+                    std::to_string(netTrain.rowsIn) + " rows (mlp hidden=" +
+                    std::to_string(netOpts.hidden) + ", " +
+                    std::to_string(netTrain.epochsDone) + " epochs), "
+                    "backend=net (weights: " + netTrain.weightsPath +
+                    ", loss curve: " + netTrain.logPath + ")";
+      }
+      else
+      {
+        modelNote = "net training failed (" + netTrain.err +
+                    ") - using majority-class fallback";
+      }
+    }
+    else if (train.ok)
     {
       predictor.reset(new Predictor(tools, sessionDir(sessionName), "model"));
       modelNote = "model trained on " + std::to_string(train.casesUsed) +
@@ -1043,18 +1094,23 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
                   ") - using majority-class fallback";
     }
 
-    drawLoadProgress(rows.size(), totalMs, estMs, true, modelNote);
+    drawLoadProgress(rows.size(), totalMs, estMs, true, modelNote, what);
     std::this_thread::sleep_for(std::chrono::milliseconds(700));
   }
 
   const std::string fallbackClass = majorityClass(rows);
-  runlog("autoplay session=%s rows=%zu model=%s", sessionName.c_str(),
-         rows.size(), modelNote.c_str());
+  runlog("autoplay session=%s rows=%zu backend=%s model=%s", sessionName.c_str(),
+         rows.size(), searchActor ? "search" : modelBackend.c_str(),
+         modelNote.c_str());
   // Search actor: asterisks mark an algorithm name, not a session name
   // (user request 2026-12-26); also keeps the label within the board's
-  // top border (20 chars) so it is never truncated.
-  g_modeLabel = searchActor ? "*Search Alg*"
-                             : "AUTOPLAY: " + sessionName;
+  // top border (20 chars) so it is never truncated. The net backend gets
+  // a compact "[n]" tag for the same reason: "AUTOPLAY[n]: name" fits
+  // the 20-char border interior for session names up to 8 chars.
+  g_modeLabel = searchActor
+                    ? "*Search Alg*"
+                    : (useNet ? "AUTOPLAY[n]: " + sessionName
+                              : "AUTOPLAY: " + sessionName);
 
   // AITETRIS_AUTOPLAY_TRACE=1 logs one line per piece to stderr: the
   // predicted class and the goal actually applied, plus the real placement

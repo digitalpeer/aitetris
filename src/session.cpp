@@ -42,6 +42,13 @@ bool isDir(const std::string& path)
   return S_ISDIR(st.st_mode);
 }
 
+bool isFile(const std::string& path)
+{
+  struct stat st;
+  if (stat(path.c_str(), &st) != 0) return false;
+  return S_ISREG(st.st_mode);
+}
+
 // Recursive remove (POSIX, no <filesystem> dependency).
 bool removeTree(const std::string& path)
 {
@@ -231,12 +238,19 @@ std::vector<SessionInfo> listSessions()
     info.name = name;
     info.active = (name == active);
     info.topScore = topScore(name);  // -1 when never autoplayed
-    // Last-activity stamp: newest mtime of training.csv / model.tree.
+    // Which backend does this session hold? (one type at a time)
+    if (isFile(join(sessionDir(name), "model.tree")))
+      info.modelType = "tree";
+    else if (isFile(join(sessionDir(name), "model.net")))
+      info.modelType = "net";
+
+    // Last-activity stamp: newest mtime of training.csv / model files.
     {
       time_t mt = 0;
       const std::string csv = trainingCsvPath(name);
       const std::string tree = join(sessionDir(name), "model.tree");
-      const std::string* paths[2] = {&csv, &tree};
+      const std::string net = join(sessionDir(name), "model.net");
+      const std::string* paths[3] = {&csv, &tree, &net};
       for (const std::string* p : paths)
       {
         struct stat st;

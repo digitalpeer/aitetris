@@ -69,6 +69,10 @@ struct SessionInfo
   std::string name;
   std::size_t rows = 0;
   bool active = false;
+  // Model backend the session currently holds: "tree" (model.tree),
+  // "net" (model.net) or "" (nothing trained yet). Training one type
+  // deletes the other, so this cannot go stale (docs/nn-plan.md).
+  std::string modelType;
   // Best score achieved by any autoplay run against this session's
   // model; -1 when none recorded yet.
   long long topScore = -1;

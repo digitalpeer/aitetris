@@ -2,6 +2,7 @@
 #include "c45.h"
 #include "feature_rows.h"
 #include "game.h"
+#include "net_model.h"
 #include "runlog.h"
 #include "session.h"
 #include "ui.h"
@@ -112,8 +113,9 @@ void usage()
       << "       aitetris play [start-level 0-" << tetris::kMaxStartLevel << "]\n"
       << "       aitetris train [--session NAME] [start-level]\n"
       << "       aitetris autoplay [--session NAME] [-v] [--seed N] "
-      << "[--actor tree|search] [start-level]\n"
-      << "       aitetris session new|use|list|delete|retrain ...\n"
+      << "[--actor tree|search] [--model tree|net] [start-level]\n"
+      << "       aitetris session new|use|list|delete|retrain ... "
+      << "[retrain NAME --model tree|net]\n"
       << "\nsound is off by default; --sound (or -s) enables it, and the\n"
       << "'s' key toggles sound during play.\n";
 }
@@ -179,6 +181,7 @@ int main(int argc, char** argv)
   {
     bool searchActor = false;
     bool verbose = false;
+    std::string modelBackend = "tree";  // "tree" | "net"
     int startLevel = 0;
     unsigned seed = 0;
     bool haveSeed = false;
@@ -194,6 +197,20 @@ int main(int argc, char** argv)
         else
         {
           std::cerr << "error: --actor must be 'tree' or 'search'\n";
+          return 1;
+        }
+
+        continue;
+      }
+
+      if (std::strcmp(argv[i], "--model") == 0 && i + 1 < argc)
+      {
+        const std::string m = argv[++i];
+        if (m == "tree" || m == "net")
+          modelBackend = m;
+        else
+        {
+          std::cerr << "error: --model must be 'tree' or 'net'\n";
           return 1;
         }
 
@@ -231,12 +248,14 @@ int main(int argc, char** argv)
     if (!searchActor)
       requireTrainingRows(session);
     tetris::runlog("autoplay session=%s level=%d seed=%u verbose=%d "
-                   "actor=%s",
+                   "actor=%s model=%s",
                    session.c_str(), startLevel, haveSeed ? seed : 0u,
-                   verbose ? 1 : 0, searchActor ? "search" : "tree");
+                   verbose ? 1 : 0, searchActor ? "search" : "model",
+                   searchActor ? "-" : modelBackend.c_str());
     tetris::Game game = haveSeed ? tetris::Game(startLevel, seed)
                                  : tetris::Game(startLevel);
-    tetris::runAutoplayLoop(game, session, verbose, searchActor);
+    tetris::runAutoplayLoop(game, session, verbose, searchActor,
+                            modelBackend);
     return 0;
   }
 
@@ -294,9 +313,9 @@ int main(int argc, char** argv)
         if (info.name.size() > nameW)
           nameW = info.name.size();
 
-      std::printf("%-2s %-*s %10s %10s %8s  %s\n", "",
+      std::printf("%-2s %-*s %10s %10s %8s %5s  %s\n", "",
                   static_cast<int>(nameW), "name", "rows", "top",
-                  "lines/pc", "modified");
+                  "lines/pc", "model", "modified");
       for (const auto& info : infos)
       {
         char top[32];
@@ -309,9 +328,10 @@ int main(int argc, char** argv)
           std::snprintf(eff, sizeof(eff), "%8.3f", info.linesPerPiece);
         else
           std::snprintf(eff, sizeof(eff), "%8s", "-");
-        std::printf("%-2s %-*s %10zu %10s %s  %s\n",
+        std::printf("%-2s %-*s %10zu %10s %s %5s  %s\n",
                     info.active ? "*" : "", static_cast<int>(nameW),
                     info.name.c_str(), info.rows, top, eff,
+                    info.modelType.empty() ? "-" : info.modelType.c_str(),
                     info.lastModified.c_str());
       }
       return 0;
@@ -345,7 +365,36 @@ int main(int argc, char** argv)
         return 1;
       }
 
+      // Optional backend selector (docs/nn-plan.md): --model net trains
+      // the MLP in-process; --model tree (default) uses the C4.5 tools.
+      std::string modelBackend = "tree";
+      for (int i = 4; i < argc; i++)
+      {
+        if (std::strcmp(argv[i], "--model") == 0 && i + 1 < argc)
+        {
+          const std::string m = argv[++i];
+          if (m == "tree" || m == "net")
+            modelBackend = m;
+          else
+          {
+            std::cerr << "error: --model must be 'tree' or 'net'\n";
+            return 1;
+          }
+        }
+      }
+
       const auto rows = tetris::loadTrainingRows(name);
+      if (modelBackend == "net")
+      {
+        const tetris::NetTrainResult res =
+            tetris::trainNet(rows, tetris::sessionDir(name), "model",
+                             tetris::netOptionsFromEnv());
+        std::cout << (res.ok ? "trained: " : "FAILED: ") << res.rowsIn
+                  << " rows (backend=net); log: " << res.logPath
+                  << (res.ok ? "" : "; " + res.err) << "\n";
+        return res.ok ? 0 : 1;
+      }
+
       tetris::C45Tools tools;
       std::string err;
       if (!tetris::findC45Tools(tools, err))

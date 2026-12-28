@@ -524,7 +524,15 @@ TrainResult trainOneModel(const C45Tools& tools, const std::vector<FeatureRow>& 
 TrainResult trainC45(const C45Tools& tools, const std::vector<FeatureRow>& rows,
                      const std::string& dir, const std::string& stem)
 {
-  return trainOneModel(tools, rows, dir, stem, classOh);
+  TrainResult res = trainOneModel(tools, rows, dir, stem, classOh);
+  if (res.ok)
+  {
+    // One session, one model type: a successfully trained tree retires
+    // any net weights from the same session (trainNet does the reverse).
+    std::remove((dir + "/" + stem + ".net").c_str());
+  }
+
+  return res;
 }
 
 void dumpRules(const std::string& rulesPath, std::ostream& out)
@@ -648,6 +656,11 @@ Predictor::Predictor(const C45Tools&, const std::string& dir, const std::string&
 }
 
 Predictor::~Predictor() = default;
+
+bool Predictor::alive() const
+{
+  return c45_.loaded();
+}
 
 void Predictor::markDead(const char* why)
 {

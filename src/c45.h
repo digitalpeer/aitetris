@@ -22,6 +22,7 @@
 #include <string>
 #include <vector>
 
+#include "classify.h"
 #include "c45_model.h"
 
 namespace tetris
@@ -64,22 +65,25 @@ std::string majorityClass(const std::vector<FeatureRow>& rows);
 
 // Classifies one row against <dir>/<stem>.{names,tree} with the native
 // C4.5 R8 binary-tree reader. classify() degrades to "" (caller falls
-// back to the majority class) if the model is unavailable.
-class Predictor
+// back to the majority class) if the model is unavailable. Implements
+// the RowClassifier seam (src/classify.h) shared with NetPredictor.
+class Predictor : public RowClassifier
 {
  public:
   Predictor(const C45Tools& tools, const std::string& dir, const std::string& stem);
-  ~Predictor();
+  ~Predictor() override;
   Predictor(const Predictor&) = delete;
   Predictor& operator=(const Predictor&) = delete;
 
-  bool alive() const
-  {
-    return c45_.loaded();
-  }
+  bool alive() const override;
 
   // Classify one row -> OH class string ("00".."39"); "" on failure.
-  std::string classify(const FeatureRow& row);
+  std::string classify(const FeatureRow& row) override;
+
+  const char* backendName() const override
+  {
+    return "tree";
+  }
 
  private:
   void markDead(const char* why);

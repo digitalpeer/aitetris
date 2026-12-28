@@ -13,9 +13,12 @@
 //
 // usage: bench_autoplay [--session NAME] [--games N] [--level L]
 //                      [--seed S] [--trace]
+//                      [--actor tree|search|evaltree|net | --model net]
 #include "c45.h"
+#include "classify.h"
 #include "feature_rows.h"
 #include "game.h"
+#include "net_model.h"
 #include "placement.h"
 #include "runlog.h"
 #include "session.h"
@@ -63,6 +66,7 @@ int main(int argc, char** argv)
   bool accuracy = false;
   bool searchActor = false;
   bool evalActor = false;
+  bool netActor = false;  // --actor net (== --model net)
   // Opening-search hybrid (same env knob as the UI autoplay loop):
   // AITETRIS_OPENING_SEARCH=N plays the first N pieces of each game
   // with the exhaustive 2-ply search, then falls back to the tree.
@@ -103,11 +107,33 @@ int main(int argc, char** argv)
       {
         searchActor = false;
         evalActor = false;
+        netActor = false;
+      }
+      else if (a == "net")
+      {
+        searchActor = false;
+        evalActor = false;
+        netActor = true;
       }
       else
       {
         std::fprintf(stderr,
-                     "bench_autoplay: --actor must be tree|search|evaltree\n");
+                     "bench_autoplay: --actor must be "
+                     "tree|search|evaltree|net\n");
+        return 1;
+      }
+    }
+    else if (std::strcmp(argv[i], "--model") == 0 && i + 1 < argc)
+    {
+      // docs/nn-plan.md CLI: --model net selects the net backend.
+      const std::string m = argv[++i];
+      if (m == "net")
+        netActor = true;
+      else if (m == "tree")
+        netActor = false;
+      else
+      {
+        std::fprintf(stderr, "bench_autoplay: --model must be net|tree\n");
         return 1;
       }
     }
@@ -232,11 +258,34 @@ int main(int argc, char** argv)
   tetris::C45Tools tools;
   std::string toolsErr;
   const bool haveTools = tetris::findC45Tools(tools, toolsErr);
-  std::unique_ptr<tetris::Predictor> predictor;
+  std::unique_ptr<tetris::RowClassifier> predictor;
   std::string modelNote = "no model (drop-at-spawn)";
   if (searchActor)
   {
     modelNote = "perfect player: 2-ply search actor (no tree)";
+  }
+  else if (netActor && skipTrain)
+  {
+    modelNote = "skip-train: using existing model files";
+    predictor.reset(new tetris::NetPredictor(
+        tetris::sessionDir(sessionName) + "/model.net"));
+  }
+  else if (netActor)
+  {
+    // In-process MLP training (no external trainer involved).
+    const tetris::NetTrainResult nr =
+        tetris::trainNet(rows, tetris::sessionDir(sessionName), "model",
+                         tetris::netOptionsFromEnv());
+    if (nr.ok)
+    {
+      modelNote = "trained: rowsIn=" + std::to_string(nr.rowsIn) +
+                  " epochs=" + std::to_string(nr.epochsDone) +
+                  " bestValLoss=" + std::to_string(nr.bestValLoss) +
+                  " log=" + nr.logPath;
+      predictor.reset(new tetris::NetPredictor(nr.weightsPath));
+    }
+    else
+      modelNote = "net training failed: " + nr.err;
   }
   else if (skipTrain)
   {
