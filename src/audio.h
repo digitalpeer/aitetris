@@ -34,6 +34,7 @@ namespace audio
 // ---- shared state (inline => one instance program-wide) ----
 inline bool g_enabled = false;
 inline bool g_aplayMissing = false;
+inline bool g_musicGb = false;  // AITETRIS_MUSIC=gb
 inline std::atomic<bool> g_musicRun{false};
 inline std::thread g_musicThread;
 
@@ -47,7 +48,7 @@ constexpr double kFullScale = 32767.0;  // int16 full-scale amplitude
 // Game-Boy recording (untitled2.wav) with basic-pitch — the full folk
 // melody as the GB performs it, including the raised-strain section, at
 // the recording's own tempo (77 s loop).
-const int kMelody[][2] = {
+const int kMelodyGb[][2] = {
     {64, 8}, {76, 2}, {64, 2}, {76, 2}, {64, 2}, {75, 2},  // E4 E5 E4 E5 E4 D#5
     {64, 2}, {75, 2}, {78, 6}, {75, 2}, {76, 4}, {64, 2},  // E4 D#5 F#5 D#5 E5 E4
     {76, 2}, {79, 8}, {76, 2}, {75, 4}, {66, 2}, {70, 4},  // E5 G5 E5 D#5 F#4 A#4
@@ -124,18 +125,49 @@ double noteEnvelope(size_t i, size_t n)
   return 1.0;
 }
 
+// Original theme ("A I T E T R I S" house tune, 2026-12-27): an
+// A-minor natural-minor melody in the same chip spirit as the GB
+// recording (stepwise motion, a few leaps, 150 BPM, same 0.1 s unit
+// grid) but an original contour — arpeggio rise, F5 colour section,
+// cadence back to the tonic. Default music; AITETRIS_MUSIC=gb selects
+// the GB transcription instead.
+const int kMelodyTheme[][2] = {
+    {69, 4}, {72, 2}, {76, 4}, {74, 2}, {72, 2}, {71, 2},  // A4 C5 E5 D5 C5 B4
+    {69, 4}, {69, 2}, {71, 2}, {72, 4}, {74, 4},            // A4 . A4 B4 C5 D5
+    {76, 4}, {74, 2}, {72, 4}, {71, 2}, {69, 4},            // E5 D5 C5 B4 A4
+    {69, 8}, {72, 2}, {74, 2}, {76, 4}, {74, 4},            // A4 . . C5 D5 E5 D5
+    {76, 4}, {72, 2}, {76, 4}, {79, 4}, {77, 4}, {76, 2},  // E5 C5 E5 G5 F5 E5
+    {74, 2}, {72, 4}, {74, 2}, {76, 2}, {74, 4}, {72, 4},  // D5 C5 D5 E5 D5 C5
+    {65, 4}, {69, 2}, {72, 4}, {74, 4}, {76, 4}, {77, 4},  // F4 A4 C5 D5 E5 F5
+    {76, 2}, {74, 2}, {72, 4}, {71, 2}, {72, 4}, {69, 8},  // E5 D5 C5 B4 C5 A4 .
+};
+
+inline const int (*selectMelody(size_t& count))[2]
+{
+  if (g_musicGb)
+  {
+    count = sizeof(kMelodyGb) / sizeof(kMelodyGb[0]);
+    return kMelodyGb;
+  }
+  count = sizeof(kMelodyTheme) / sizeof(kMelodyTheme[0]);
+  return kMelodyTheme;
+}
+
 // The theme: melody (25% duty pulse) over an A2 pedal (12.5% duty),
 // 16-bit mono PCM at kRate.
 std::vector<int16_t> renderTheme()
 {
+  size_t cnt = 0;
+  const int (*const melody)[2] = selectMelody(cnt);
   size_t units = 0;
-  for (const auto& nn : kMelody)
-    units += static_cast<size_t>(nn[1]);
+  for (size_t i = 0; i < cnt; i++)
+    units += static_cast<size_t>(melody[i][1]);
   std::vector<int16_t> out(units * kSpcu, 0);
 
   size_t pos = 0;
-  for (const auto& nn : kMelody)
+  for (size_t i = 0; i < cnt; i++)
   {
+    const int* nn = melody[i];
     int midi = nn[0];
     size_t n = static_cast<size_t>(nn[1]) * kSpcu;
     if (midi > 0)
@@ -346,6 +378,8 @@ inline void initFromEnv()
 {
   const char* e = std::getenv("AITETRIS_SOUND");
   g_enabled = (e != nullptr && strcmp(e, "0") != 0);
+  const char* m = std::getenv("AITETRIS_MUSIC");
+  g_musicGb = (m != nullptr && strcmp(m, "gb") == 0);
   if (g_enabled)
     ensureReady();
 }
