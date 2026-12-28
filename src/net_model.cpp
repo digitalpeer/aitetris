@@ -14,6 +14,10 @@
 #include <fstream>
 #include <random>
 
+#ifdef _OPENMP
+#include <omp.h>
+#endif
+
 namespace tetris
 {
 
@@ -194,37 +198,77 @@ NetTrainResult trainNet(const std::vector<FeatureRow>& rows,
   res.rowsTrain = (long long)trainIdx.size();
   res.rowsVal = valCount;
 
+  // OpenMP: one gradient-accumulation buffer per worker thread. Each
+  // batch's per-sample gradients are summed thread-locally (no contention
+  // on the master grads_), reduced, then applied by one Adam step. A fixed
+  // thread count gives a fixed summation order, so weights stay
+  // reproducible for a given OMP_NUM_THREADS.
+#ifdef _OPENMP
+  const int nThreads = omp_get_max_threads();
+  std::vector<std::vector<double>> tGrads(
+      (std::size_t)nThreads,
+      std::vector<double>(net.gradients().size(), 0.0));
+#endif
+
   for (int epoch = 1; epoch <= opts.epochs; epoch++)
   {
     std::shuffle(trainIdx.begin(), trainIdx.end(), rng);
 
     // One epoch = minibatches of batchSize; gradients are accumulated
     // per batch (scaled by 1/batch) and applied with one Adam step.
-    int batchSeen = 0;
     double epochLoss = 0.0;
     long long epochN = 0;
+    const std::size_t nRows = trainIdx.size();
+    const std::size_t batchSz = (std::size_t)opts.batchSize;
 
-    for (std::size_t s = 0; s < trainIdx.size(); s++)
+    for (std::size_t b0 = 0; b0 < nRows; b0 += batchSz)
     {
-      const FeatureRow& row = rows[trainIdx[s]];
-      double x[kNetInputs];
-      netFeatures(row, x);
-      const int m = numOrientClasses(row.piece);
-      const double scale = 1.0 / (double)opts.batchSize;
-      epochLoss += net.sampleGradients(x, row.orient, m, row.hcol, scale);
-      epochN++;
-
-      batchSeen++;
-      if (batchSeen == opts.batchSize || s + 1 == trainIdx.size())
+      const std::size_t b1 = std::min(nRows, b0 + batchSz);
+      double batchLoss = 0.0;
+#ifdef _OPENMP
+#pragma omp parallel
       {
-        net.adamStep(opts.lr);
-        batchSeen = 0;
+        double* dst = tGrads[omp_get_thread_num()].data();
+#pragma omp for schedule(static) reduction(+:batchLoss)
+        for (std::size_t s = b0; s < b1; s++)
+        {
+          const FeatureRow& row = rows[trainIdx[s]];
+          double x[kNetInputs];
+          netFeatures(row, x);
+          const int m = numOrientClasses(row.piece);
+          batchLoss += net.sampleGradients(x, row.orient, m, row.hcol,
+                                           1.0 / (double)opts.batchSize, dst);
+        }
       }
+      // Reduce the per-thread gradients into the master buffer, then
+      // reset the thread buffers for the next batch. (Order matters:
+      // zeroing before the reduce would feed adamStep nothing.)
+      for (const auto& g : tGrads)
+        net.addGradients(g);
+      for (auto& g : tGrads)
+        std::fill(g.begin(), g.end(), 0.0);
+#else
+      for (std::size_t s = b0; s < b1; s++)
+      {
+        const FeatureRow& row = rows[trainIdx[s]];
+        double x[kNetInputs];
+        netFeatures(row, x);
+        const int m = numOrientClasses(row.piece);
+        batchLoss += net.sampleGradients(x, row.orient, m, row.hcol,
+                                         1.0 / (double)opts.batchSize);
+      }
+#endif
+      epochLoss += batchLoss;
+      epochN += (long long)(b1 - b0);
+      net.adamStep(opts.lr);
     }
 
     // Validation: mean loss + exact-match accuracy of both heads.
     double valLossSum = 0.0;
     long long orientOk = 0, hcolOk = 0;
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static) reduction(+:valLossSum) reduction(+:orientOk) reduction(+:hcolOk)
+#endif
     for (std::size_t s = 0; s < valIdx.size(); s++)
     {
       const FeatureRow& row = rows[valIdx[s]];

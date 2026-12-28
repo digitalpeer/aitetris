@@ -14,7 +14,10 @@ if [ -d "$SYSROOT/usr/include" ]; then
 fi
 
 mkdir -p build
-g++ -std=c++17 -O2 -Wall -Wextra "${INCLUDES[@]}" \
+# -fopenmp: trainNet() parallelises the per-sample gradient loop over
+# OpenMP worker threads (4 cores on the laptop ~= 3.5x). Weight files are
+# reproducible for a fixed OMP_NUM_THREADS (fixed summation order).
+g++ -std=c++17 -O2 -Wall -Wextra -fopenmp "${INCLUDES[@]}" \
   src/main.cpp src/game.cpp src/score_history.cpp src/feature_rows.cpp \
   src/session.cpp src/runlog.cpp src/c45.cpp \
   src/c45_model.cpp src/net.cpp src/net_model.cpp src/ui.cpp \
@@ -50,7 +53,7 @@ g++ -std=c++17 -O2 -Wall -Wextra "${INCLUDES[@]}" \
 echo "built build/mirror_augment"
 
 # Headless autoplay evaluation harness (fixed-seed benchmark; no ncurses).
-g++ -std=c++17 -O2 -Wall -Wextra -I src \
+g++ -std=c++17 -O2 -Wall -Wextra -fopenmp -I src \
   tools/bench_autoplay.cpp src/game.cpp src/feature_rows.cpp src/session.cpp \
   src/c45.cpp src/c45_model.cpp src/net.cpp src/net_model.cpp src/runlog.cpp \
   -o build/bench_autoplay

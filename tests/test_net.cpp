@@ -242,6 +242,32 @@ TEST_CASE("trainNet writes model files and leaves the tree's in place", "[net]")
   REQUIRE(res.rowsVal > 0);
   REQUIRE(res.epochsDone == 30);
 
+  // Training must actually reduce loss. Regression guard: the OpenMP
+  // gradient reduce once zeroed its per-thread buffers before summing
+  // them, making training a no-op while every structural assertion
+  // still passed. Compare the trained model against the same-seed
+  // untrained initialization on the training rows.
+  {
+    auto meanLoss = [](tetris::Mlp& net,
+                       const std::vector<tetris::FeatureRow>& rows) {
+      double sum = 0.0;
+      for (const auto& r : rows)
+      {
+        double x[tetris::kNetInputs];
+        tetris::netFeatures(r, x);
+        sum += net.sampleLoss(x, r.orient,
+                              tetris::numOrientClasses(r.piece), r.hcol);
+      }
+      return rows.empty() ? 0.0 : sum / (double)rows.size();
+    };
+    const std::vector<tetris::FeatureRow> rows = syntheticRows(200);
+    tetris::Mlp fresh(opts.hidden, opts.seed);
+    const double initLoss = meanLoss(fresh, rows);
+    tetris::Mlp trained(opts.hidden, opts.seed);
+    REQUIRE(trained.loadText(d + "/model.net"));
+    REQUIRE(meanLoss(trained, rows) < initLoss);
+  }
+
   // Model files written, tree artifacts left in place (coexistence).
   std::FILE* f = std::fopen((d + "/model.net").c_str(), "rb");
   REQUIRE(f != nullptr);

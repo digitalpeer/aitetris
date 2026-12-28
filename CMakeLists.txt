@@ -58,6 +58,15 @@ target_include_directories(tetris_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 # bar; pthreads is part of the public link surface of tetris_core.
 find_package(Threads REQUIRED)
 target_link_libraries(tetris_core PUBLIC Threads::Threads)
+# trainNet() has an OpenMP-parallel training branch (src/net_model.cpp).
+# Compile the core with OpenMP when available so test_net exercises it —
+# a zeroed-before-reduce gradient buffer once made the parallel path a
+# no-op (dead training) that the sequential-only test path couldn't see.
+find_package(OpenMP QUIET)
+if(OpenMP_CXX_FOUND)
+  target_compile_options(tetris_core PRIVATE ${OpenMP_CXX_FLAGS})
+  target_link_libraries(tetris_core PUBLIC OpenMP::OpenMP_CXX)
+endif()
 # Playable executable (main + ncurses UI).
 add_executable(aitetris src/main.cpp src/ui.cpp)
 target_include_directories(aitetris PRIVATE ${CURSES_INCLUDE_DIRS})

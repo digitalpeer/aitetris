@@ -67,13 +67,22 @@ class Mlp
 
   // Forward + backward for one sample; accumulates gradients scaled by
   // gradScale (callers pass 1/batchSize) and returns the sample loss.
+  // gradOut: optional accumulation buffer with the same flat layout as
+  // gradients(); nullptr accumulates into the member grads_. The OpenMP
+  // training path hands each worker thread its own buffer.
   double sampleGradients(const double x[kNetInputs], int orient,
-                         int legalOrient, int hcol, double gradScale);
+                         int legalOrient, int hcol, double gradScale,
+                         double* gradOut = nullptr);
 
   // One Adam update on the accumulated gradients; clears them.
   void adamStep(double lr);
 
   void zeroGradients();
+
+  // Add a gradient buffer into the master accumulation. OpenMP training
+  // path: worker threads fill thread-local buffers, the trainer reduces
+  // them into grads_ before each Adam step.
+  void addGradients(const std::vector<double>& add);
 
   // Parameter/gradient access for tests (flat layout above).
   const std::vector<double>& params() const
@@ -117,7 +126,6 @@ class Mlp
   std::vector<double> adamM_;   // first moments
   std::vector<double> adamV_;   // second moments
   unsigned long long stepCount_ = 0;
-  mutable std::vector<double> hid_;  // hidden activations (forward scratch)
 };
 
 }  // namespace tetris

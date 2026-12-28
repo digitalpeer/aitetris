@@ -76,6 +76,11 @@ double crossEntropy(const double* logits, int n, int target,
   return -std::log(p);
 }
 
+// Hidden-activation scratch, one buffer per thread. forward() runs on
+// OpenMP worker threads during parallel training, so a shared member
+// would race; thread-local storage makes it safe everywhere.
+thread_local std::vector<double> tHid;
+
 }  // namespace
 
 void netFeatures(const FeatureRow& row, double x[kNetInputs])
@@ -118,7 +123,6 @@ Mlp::Mlp(int hidden, unsigned seed) : hidden_(hidden)
   grads_.assign(o.total, 0.0);
   adamM_.assign(o.total, 0.0);
   adamV_.assign(o.total, 0.0);
-  hid_.assign(hidden, 0.0);
 
   // U(-1/sqrt(fanIn), +1/sqrt(fanIn)) on the weight matrices; biases
   // stay zero (the classic trick: symmetry is already broken by the
@@ -140,6 +144,8 @@ void Mlp::forward(const double x[kNetInputs], double orientLogits[kOrientHeads],
                   double hcolLogits[kHcolHeads]) const
 {
   const Offsets o = offsetsFor(hidden_);
+  if ((int)tHid.size() < hidden_)
+    tHid.assign(hidden_, 0.0);
 
   // Hidden: tanh(W1 x + b1).
   for (int h = 0; h < hidden_; h++)
@@ -149,7 +155,7 @@ void Mlp::forward(const double x[kNetInputs], double orientLogits[kOrientHeads],
     for (int i = 0; i < kNetInputs; i++)
       a += w[i] * x[i];
 
-    hid_[h] = std::tanh(a);
+    tHid[h] = std::tanh(a);
   }
 
   // Orientation head (all 4 logits; masking happens in the loss).
@@ -158,7 +164,7 @@ void Mlp::forward(const double x[kNetInputs], double orientLogits[kOrientHeads],
     double a = params_[o.bo + oc];
     const double* w = &params_[o.wo + (std::size_t)oc * hidden_];
     for (int h = 0; h < hidden_; h++)
-      a += w[h] * hid_[h];
+      a += w[h] * tHid[h];
 
     orientLogits[oc] = a;
   }
@@ -169,7 +175,7 @@ void Mlp::forward(const double x[kNetInputs], double orientLogits[kOrientHeads],
     double a = params_[o.bh + c];
     const double* w = &params_[o.wh + (std::size_t)c * hidden_];
     for (int h = 0; h < hidden_; h++)
-      a += w[h] * hid_[h];
+      a += w[h] * tHid[h];
 
     hcolLogits[c] = a;
   }
@@ -182,18 +188,22 @@ double Mlp::sampleLoss(const double x[kNetInputs], int orient,
   forward(x, ol, hl);
 
   const int m = std::max(1, std::min(legalOrient, kOrientHeads));
-  std::vector<double> probs(std::max(m, kHcolHeads));
+  double probs[std::max(kOrientHeads, kHcolHeads)];
   double loss = 0.0;
   loss += crossEntropy(ol, m, std::max(0, std::min(orient, m - 1)),
-                       probs.data());
+                       probs);
   loss += crossEntropy(hl, kHcolHeads, std::max(0, std::min(hcol, kHcolHeads - 1)),
-                       probs.data());
+                       probs);
   return loss;
 }
 
 double Mlp::sampleGradients(const double x[kNetInputs], int orient,
-                             int legalOrient, int hcol, double gradScale)
+                             int legalOrient, int hcol, double gradScale,
+                             double* gradOut)
 {
+  // Accumulation target: the caller's buffer (OpenMP worker thread) or
+  // the member grads_ (sequential path / tests).
+  double* dst = gradOut != nullptr ? gradOut : grads_.data();
   const Offsets o = offsetsFor(hidden_);
   double ol[kOrientHeads], hl[kHcolHeads];
   forward(x, ol, hl);
@@ -204,46 +214,47 @@ double Mlp::sampleGradients(const double x[kNetInputs], int orient,
 
   // d(loss)/d(logits) for both heads, pre-scaled by gradScale. Illegal
   // orientation classes get exactly zero gradient — the mask is exact,
-  // not approximate (test_net checks this).
-  std::vector<double> dOrient(m, 0.0), dHcol(kHcolHeads, 0.0);
-  std::vector<double> probs(std::max(m, kHcolHeads));
+  // not approximate (test_net checks this). Stack scratch: no per-sample
+  // heap allocation (240M samples per 300-epoch run).
+  double dOrient[kOrientHeads], dHcol[kHcolHeads];
+  double probs[std::max(kOrientHeads, kHcolHeads)];
   double loss = 0.0;
-  loss += crossEntropy(ol, m, oTarget, probs.data());
+  loss += crossEntropy(ol, m, oTarget, probs);
   for (int i = 0; i < m; i++)
     dOrient[i] = (probs[i] - (i == oTarget ? 1.0 : 0.0)) * gradScale;
 
-  loss += crossEntropy(hl, kHcolHeads, hTarget, probs.data());
+  loss += crossEntropy(hl, kHcolHeads, hTarget, probs);
   for (int i = 0; i < kHcolHeads; i++)
     dHcol[i] = (probs[i] - (i == hTarget ? 1.0 : 0.0)) * gradScale;
 
   // Output biases.
   for (int i = 0; i < m; i++)
-    grads_[o.bo + i] += dOrient[i];
+    dst[o.bo + i] += dOrient[i];
 
   for (int i = 0; i < kHcolHeads; i++)
-    grads_[o.bh + i] += dHcol[i];
+    dst[o.bh + i] += dHcol[i];
 
   // Output weight matrices, and the shared dhid accumulation.
-  std::vector<double>& hid = hid_;  // const_cast-free: forward() filled it
+  const double* hid = tHid.data();  // forward() filled it (same thread)
   for (int h = 0; h < hidden_; h++)
   {
     double dhid = 0.0;
     for (int i = 0; i < m; i++)
     {
-      grads_[o.wo + (std::size_t)i * hidden_ + h] += dOrient[i] * hid[h];
+      dst[o.wo + (std::size_t)i * hidden_ + h] += dOrient[i] * hid[h];
       dhid += params_[o.wo + (std::size_t)i * hidden_ + h] * dOrient[i];
     }
 
     for (int c = 0; c < kHcolHeads; c++)
     {
-      grads_[o.wh + (std::size_t)c * hidden_ + h] += dHcol[c] * hid[h];
+      dst[o.wh + (std::size_t)c * hidden_ + h] += dHcol[c] * hid[h];
       dhid += params_[o.wh + (std::size_t)c * hidden_ + h] * dHcol[c];
     }
 
     // tanh'(a) = 1 - tanh(a)^2, then the input layer.
     const double dA = dhid * (1.0 - hid[h] * hid[h]);
-    grads_[o.b1 + h] += dA;
-    double* w1 = &grads_[o.w1 + (std::size_t)h * kNetInputs];
+    dst[o.b1 + h] += dA;
+    double* w1 = &dst[o.w1 + (std::size_t)h * kNetInputs];
     for (int i = 0; i < kNetInputs; i++)
       w1[i] += dA * x[i];
   }
@@ -254,6 +265,12 @@ double Mlp::sampleGradients(const double x[kNetInputs], int orient,
 void Mlp::zeroGradients()
 {
   std::fill(grads_.begin(), grads_.end(), 0.0);
+}
+
+void Mlp::addGradients(const std::vector<double>& add)
+{
+  for (std::size_t k = 0; k < grads_.size(); k++)
+    grads_[k] += add[k];
 }
 
 void Mlp::adamStep(double lr)
@@ -348,7 +365,6 @@ bool Mlp::loadText(const std::string& path)
   grads_.assign(o.total, 0.0);
   adamM_.assign(o.total, 0.0);
   adamV_.assign(o.total, 0.0);
-  hid_.assign(hidden, 0.0);
   stepCount_ = 0;
   return true;
 }

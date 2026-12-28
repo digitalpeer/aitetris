@@ -48,9 +48,11 @@ const double kTrainMsPerCase = 0.58;
 const double kTrainStartupMs = 1500.0;
 
 // Neural-net training pacing for the progress bar: measured ms per
-// training row per epoch (single-threaded dense MLP on the laptop CPU).
-// Only used to pace the bar; the bar snaps to 100% when training ends.
-const double kNetMsPerRowEpoch = 0.004;
+// training row per epoch (OpenMP-parallel dense MLP, 4 cores, H=128:
+// ~10 s per 801k-row epoch under typical desktop load). Scales with
+// OMP_NUM_THREADS; only used to pace the bar — the bar snaps to 100%
+// when training ends.
+const double kNetMsPerRowEpoch = 0.013;
 
 // Right-panel geometry (panel layout: SCORE / LEVEL / LINES / NEXT).
 // The whole play layout — bordered board (kBoardWidth*2 + 2 cols),
