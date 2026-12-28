@@ -12,9 +12,8 @@ Gameplay follows the classic rules: 10-wide well, uniform-random piece
 sequence (no 7-bag), classic gravity/score/level tables (docs/SPEC.md §3).
 Per-piece dither textures, line-flash, and a retro startup shell round out
 the presentation; an experimental synthesized retro soundtrack lives in
-`src/audio.h` (off by default; enable with `--sound` or `AITETRIS_SOUND=1`,
-or by launching through the `./aitetris` wrapper at the repo root — the one
-launch path where sound defaults to on; the `s` key toggles in every mode).
+`src/audio.h` (off by default; enable with `--sound` or
+`AITETRIS_SOUND=1`; the `s` key toggles in every mode).
 
 High-level features:
 
