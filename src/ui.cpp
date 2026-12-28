@@ -338,7 +338,7 @@ void drawGameOver(const Game& game, bool trainMode = false)
   int ox, oy;
   playOrigin(ox, oy);
   drawOverlay(ox + 1, oy + 1, kBoardWidth * 2, "GAME OVER",
-              trainMode ? "u: undo, any other key: restart"
+              trainMode ? "u: undo, +/-: level, any other key: restart"
                         : "any key: restart");
   refresh();
 }
@@ -474,8 +474,13 @@ void playSession(Game& game, SessionRecorder* rec = nullptr)
 
   // Train mode only: 'u' undoes the last locked piece (board, counters
   // and the session's last training row — see Game::setUndoEnabled).
+  // Train mode also pins the level (user request 2026-12-27): line
+  // clears never speed the game up; '-'/'='/'+' move levels manually.
   if (rec != nullptr)
+  {
     game.setUndoEnabled(true);
+    game.setAutoLevel(false);
+  }
 
   bool quit = false;
   bool paused = false;
@@ -495,6 +500,14 @@ void playSession(Game& game, SessionRecorder* rec = nullptr)
         game.popUndo();
         truncateLastTrainingRow(rec->name());
         runlog("undo: board restored, last training row truncated");
+      }
+      else if (rec != nullptr && !paused &&
+               (ch == '-' || ch == '=' || ch == '+'))
+      {
+        // Train-mode level control (user request 2026-12-27): the
+        // level no longer climbs with lines; the player sets it.
+        game.changeLevel(ch == '-' ? -1 : 1);
+        runlog("train: level -> %d", game.level());
       }
       else
       {
@@ -549,6 +562,7 @@ void playSession(Game& game, SessionRecorder* rec = nullptr)
       {
         rec->attach(game);  // move-assignment cleared the observer hooks
         game.setUndoEnabled(true);  // ... and the undo stack is fresh
+        game.setAutoLevel(false);   // ... and the level stays pinned
       }
 
       prevLines = game.lines();

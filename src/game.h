@@ -139,6 +139,19 @@ class Game
     return startLevel_;
   }
 
+  // Training mode pins the level (user request 2026-12-27): with
+  // auto-level off, line clears never speed the game up; the player
+  // moves levels manually with changeLevel().
+  void setAutoLevel(bool on)
+  {
+    autoLevel_ = on;
+  }
+
+  // Move the level by delta, clamped to 0..kMaxLevel. Also moves
+  // startLevel_ so the restart path (`game = Game(startLevel())`)
+  // keeps the manually chosen level.
+  void changeLevel(int delta);
+
   // Training observers (WP4): set by the session recorder; invoked
   // synchronously from spawnPiece()/lockPiece(). Game logic itself stays
   // I/O-free — callbacks are owned by the recording layer. Empty by
@@ -190,6 +203,7 @@ class Game
   int lines_;
   int startLevel_;
   int level_;
+  bool autoLevel_ = true;
   int frameCounter_;
   bool gameOver_;
   bool flashPending_;

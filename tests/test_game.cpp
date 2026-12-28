@@ -146,6 +146,37 @@ TEST_CASE("scoring")
   REQUIRE(game2.score() == 560);
 }
 
+TEST_CASE("training mode pins the level")
+{
+  // Default (play mode): level climbs every 10 lines.
+  tetris::Game autoGame;
+  for (int i = 0; i < 10; i++) clearOneLine(autoGame);
+  REQUIRE(autoGame.level() == 1);
+
+  // Auto-level off (training mode): 20 line clears leave the level
+  // pinned at the start level; manual changeLevel() moves it, and the
+  // move sticks across further clears (startLevel_ follows so the
+  // restart path keeps it).
+  tetris::Game train;
+  train.setAutoLevel(false);
+  for (int i = 0; i < 20; i++) clearOneLine(train);
+  REQUIRE(train.lines() == 20);
+  REQUIRE(train.level() == 0);
+
+  train.changeLevel(5);
+  REQUIRE(train.level() == 5);
+  REQUIRE(train.startLevel() == 5);
+  for (int i = 0; i < 10; i++) clearOneLine(train);
+  REQUIRE(train.level() == 5);
+
+  // changeLevel clamps at both ends of 0..kMaxLevel.
+  tetris::Game clamp;
+  clamp.changeLevel(-1);
+  REQUIRE(clamp.level() == 0);
+  for (int i = 0; i < 25; i++) clamp.changeLevel(1);
+  REQUIRE(clamp.level() == tetris::kMaxLevel);
+}
+
 TEST_CASE("score table")
 {
   // classic table for 1..4 lines at levels 0 and 9: table[n] * (level+1),

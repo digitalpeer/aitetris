@@ -87,6 +87,7 @@ Game::Game(int startLevel, unsigned seed)
       lines_(0),
       startLevel_(clampStartLevel(startLevel)),
       level_(clampStartLevel(startLevel)),
+      autoLevel_(true),
       frameCounter_(0),
       gameOver_(false),
       flashPending_(false),
@@ -210,8 +211,18 @@ void Game::addScore(int points)
 
 void Game::updateLevel()
 {
+  if (!autoLevel_) return;  // training mode: level is player-controlled
   level_ = startLevel_ + lines_ / 10;
   if (level_ > kMaxLevel) level_ = kMaxLevel;
+}
+
+void Game::changeLevel(int delta)
+{
+  int lv = level_ + delta;
+  if (lv < 0) lv = 0;
+  if (lv > kMaxLevel) lv = kMaxLevel;
+  level_ = lv;
+  startLevel_ = lv;  // restarts keep the manually chosen level
 }
 
 int Game::randomPiece()
