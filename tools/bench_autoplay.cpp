@@ -13,6 +13,7 @@
 //
 // usage: bench_autoplay [--session NAME] [--games N] [--level L]
 //                      [--seed S] [--trace]
+//                      [--policy search|tree|evaltree|net]
 //                      [--actor tree|search|evaltree|net | --model net]
 #include "c45.h"
 #include "classify.h"
@@ -123,6 +124,44 @@ int main(int argc, char** argv)
         return 1;
       }
     }
+    else if (std::strcmp(argv[i], "--policy") == 0 && i + 1 < argc)
+    {
+      // Unified one-flag actor selector (same idea as the main binary's
+      // --policy, plus evaltree). Sets all actor flags deterministically;
+      // --actor/--model remain as aliases, last flag wins.
+      const std::string p = argv[++i];
+      if (p == "search")
+      {
+        searchActor = true;
+        evalActor = false;
+        netActor = false;
+      }
+      else if (p == "tree")
+      {
+        searchActor = false;
+        evalActor = false;
+        netActor = false;
+      }
+      else if (p == "evaltree")
+      {
+        searchActor = false;
+        evalActor = true;
+        netActor = false;
+      }
+      else if (p == "net")
+      {
+        searchActor = false;
+        evalActor = false;
+        netActor = true;
+      }
+      else
+      {
+        std::fprintf(stderr,
+                     "bench_autoplay: --policy must be "
+                     "search|tree|evaltree|net\n");
+        return 1;
+      }
+    }
     else if (std::strcmp(argv[i], "--model") == 0 && i + 1 < argc)
     {
       // docs/nn-plan.md CLI: --model net selects the net backend.
@@ -141,7 +180,8 @@ int main(int argc, char** argv)
     {
       std::fprintf(stderr,
                    "usage: bench_autoplay [--session NAME] [--games N] "
-                   "[--level L] [--seed S] [--trace] [--oracle]\n");
+                   "[--level L] [--seed S] [--trace] [--oracle] [--accuracy]\n"
+                   "                      [--policy search|tree|evaltree|net]\n");
       return 2;
     }
   }

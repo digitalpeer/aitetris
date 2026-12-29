@@ -65,6 +65,9 @@ a full training run lands in minutes, comparable to one R8 config.
 
 - `aitetris autoplay -s NAME --model net|tree` (default tree), same flag
   accepted by the train loop; `bench_autoplay --model net`.
+- `--policy search|tree|net` (autoplay) / `--policy search|tree|evaltree|net`
+  (bench_autoplay) is the unified one-flag actor selector; `--actor`/`--model`
+  remain accepted aliases (last flag wins).
 - Mirror-augmented CSVs are shared by both backends (same rows in, model
   type is the only difference).
 

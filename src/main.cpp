@@ -111,11 +111,20 @@ void usage()
   std::cerr
       << "usage: aitetris [menu]\n"
       << "       aitetris play [start-level 0-" << tetris::kMaxStartLevel << "]\n"
-      << "       aitetris train [--session NAME] [start-level]\n"
+      << "       aitetris train [--session NAME] [start-level 0-"
+      << tetris::kMaxStartLevel << "]\n"
       << "       aitetris autoplay [--session NAME] [-v] [--seed N] "
-      << "[--actor tree|search] [--model tree|net] [start-level]\n"
+      << "[start-level 0-" << tetris::kMaxStartLevel << "] "
+      << "[--policy search|tree|net | --actor tree|search --model tree|net]\n"
       << "       aitetris session new|use|list|delete|retrain ... "
       << "[retrain NAME --model tree|net]\n"
+      << "\nstart-level is clamped to 0-" << tetris::kMaxStartLevel << ".\n"
+      << "--policy picks the autoplay actor in one flag: search = built-in\n"
+      << "perfect player (needs no session or model), tree = C4.5 policy,\n"
+      << "net = MLP policy. --actor/--model are accepted aliases; --model\n"
+      << "selects the learned actor's weight source (so it only applies to\n"
+      << "a learned actor), and session retrain uses --model to pick the\n"
+      << "trainer instead.\n"
       << "\nsound is off by default; --sound (or -s) enables it, and the\n"
       << "'s' key toggles sound during play.\n";
 }
@@ -187,6 +196,32 @@ int main(int argc, char** argv)
     bool haveSeed = false;
     for (int i = 2; i < argc; i++)
     {
+      if (std::strcmp(argv[i], "--policy") == 0 && i + 1 < argc)
+      {
+        // Unified one-flag actor selector; --actor/--model remain as
+        // aliases. Flags parse left-to-right, so the last one wins.
+        const std::string p = argv[++i];
+        if (p == "search")
+          searchActor = true;
+        else if (p == "tree")
+        {
+          searchActor = false;
+          modelBackend = "tree";
+        }
+        else if (p == "net")
+        {
+          searchActor = false;
+          modelBackend = "net";
+        }
+        else
+        {
+          std::cerr << "error: --policy must be 'search', 'tree', or 'net'\n";
+          return 1;
+        }
+
+        continue;
+      }
+
       if (std::strcmp(argv[i], "--actor") == 0 && i + 1 < argc)
       {
         const std::string a = argv[++i];
