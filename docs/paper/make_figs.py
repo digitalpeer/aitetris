@@ -138,13 +138,13 @@ def fig1_architecture():
 
     layers = [
         ("UI layer  —  src/ui.cpp (the only file that includes ncurses)",
-         "play / train / autoplay modes · actors: tree & search · undo · game-over rescue", CYAN),
+         "play / train / autoplay modes · actors: tree · net · search · undo · game-over rescue", CYAN),
         ("Session layer  —  src/session.{h,cpp}",
-         "sessions/<name>/training.csv (append per row) · rules.txt · top-score · $AITETRIS_SESSIONS", GREEN),
+         "sessions/<name>/training.csv (append per row) · rules.txt · model.net/opts/train.log · top-scores · $AITETRIS_SESSIONS", GREEN),
         ("Tool layer  —  tools/ (headless generators & benchmarks)",
          "gen_golden · gen_search · gen_dagger · gen_evaldata · mirror_augment · learnability · bench_autoplay · probe_play · synth_control", YELLOW),
-        ("Model layer  —  src/c45.cpp + src/c45_model.{h,cpp}",
-         "native C4.5 R8 trainer subprocess (uncapped) → .data/.names/.tree · in-process classifier mirroring classify.c · rules.txt dump", PURPLE),
+        ("Model layer  —  RowClassifier seam (src/classify.h): C4.5 glue + hand-written MLP",
+         "tree: native C4.5 R8 trainer subprocess (uncapped) → .data/.names/.tree · rules.txt dump · net: 26→hidden(tanh)→two softmax heads, hand-written Adam, OpenMP · model.net", PURPLE),
         ("Feature layer  —  src/feature_rows.{h,cpp}",
          "extractSpawnFeatures: the SINGLE code path shared by recorder and autoplay · 14 features · canonical orient class · hcol label", RED),
         ("Engine layer  —  src/game.{h,cpp} (pure logic, no I/O)",
