@@ -40,7 +40,7 @@ Living list. Items reference the 2026-12-25 autoplay-quality plan.
       400-case sampling, the See5 text-tree reader (src/c50_inproc.cpp),
       the vendored RuleQuest source (src/thirdparty/rulequest/), the legacy
       pty `predict` backend, the demo-specific tests, and C5.0 references
-      in the build files (`-lutil`, C50_TARBALL extraction). `tools/`
+      in the build files (`-lutil`, C5.0 demo extraction). `tools/`
       c50_probe.py and convert_c45_tree.py deleted. `AITETRIS_C45_OPTS`
       and `AITETRIS_SCHEMA` remain as the tuning knobs.
 - [ ] **Make CMake the required build** (user decision 2026-12-25).
@@ -98,6 +98,18 @@ Living list. Items reference the 2026-12-25 autoplay-quality plan.
       game-over/quit paths in runAutoplayLoop, suppressed by
       AITETRIS_NO_SAVE=1 like the global score history); rendered as a
       column by `session list` in src/main.cpp.
+- [x] **MLP autoplay backend** (added 2026-12-27/28; DONE). Hand-written
+      26→hidden(tanh)→two-softmax-heads net beside the C4.5 tree, behind the
+      `RowClassifier` seam (`src/classify.h`); unified `--policy
+      search|tree|net` flag (`--actor`/`--model` accepted aliases).
+      Defaults: hidden 32, epochs 20, batch 256, lr 3e-3, seed 20261227;
+      `AITETRIS_NET_*` env vars or `<session>/model.opts` override (env
+      wins). Plain-text weights (`model.net`, readable like `rules.txt`) +
+      per-epoch loss curve (`model.train.log`); training is OpenMP-parallel
+      (2d6ac34). Golden (801K mirrored rows, hidden 128, lr 0.01, 300 ep):
+      val_loss 1.349, val orient acc 71.6%, val hcol acc 75.3% — ~75% of
+      tree-level play. Design: docs/nn-plan.md; tests/test_net.cpp pins the
+      contract.
 - [x] **`session list`: key top scores by autoplay policy** (user
       request 2026-12-29; DONE). A single `top` column conflated the
       tree and net actors once a session could hold both models:

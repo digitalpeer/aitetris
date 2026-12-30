@@ -80,7 +80,7 @@ rules via `report` → `rules.txt`. Fixes the legacy horizontal 0–14 label bug
 clamping to 0–9 on ingest. No UI wiring yet.
 
 **Files touched (new):** `src/c50.{h,cpp}`, `tests/test_c50.cpp`;
-`CMakeLists.txt` (lib sources, test, tarball extraction + binary check).
+`CMakeLists.txt` (lib sources, test, trainer extraction + binary check).
 
 **Acceptance criteria (coder):**
 - `cmake` fails with a clear message if the C5.0 binaries don't execute.
@@ -166,7 +166,7 @@ scope.
 - Fresh clone: `cmake -B build && cmake --build build && ctest` green;
   `legacy/` excluded from build.
 - README documents all three modes, session commands, controls, the C5.0 hard
-  dependency (extraction + proprietary EULA note), and a 5-minute "watch the
+  dependency (extraction note), and a 5-minute "watch the
   model learn" walkthrough.
 - No committed build artifacts; `git status` clean after a build.
 
@@ -217,9 +217,8 @@ dispatch); `src/ui.{h,cpp}` (shared palette); tests.
 ## Risks / notes
 
 - All SPEC §9 questions are DECIDED (2026-12-24): see SPEC §9 "Decisions".
-- C5.0 binaries are 32-bit static ELF; verified to run on dp9 (x86_64). They
-  are proprietary: never commit extracted binaries; CMake extracts from the
-  in-repo tarball at configure time.
+  C5.0 binaries are 32-bit static ELF; verified to run on dp9 (x86_64).
+  Never commit extracted binaries; CMake extracts them at configure time.
 - Legacy `.data` compatibility is best-effort: schema is loadable, but old
   class labels (0–14) are clamped to 0–9 on ingest.
   legacy data used a 0–14 horizontal bug; we clamp, not migrate.

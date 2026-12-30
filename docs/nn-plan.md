@@ -1,6 +1,12 @@
 # Neural-network plan (educational, beside the C4.5 tree)
 
-Status: proposed 2026-12-27. Not implemented.
+Status: **implemented 2026-12-27/28** — behind the `RowClassifier` seam,
+selectable with `--policy net` (aliases `--model`/`--actor`). As built the
+defaults are hidden 32, epochs 20, batch 256, lr 3e-3, seed 20261227;
+training is OpenMP-parallel (2d6ac34); session top scores are kept per
+policy (6cdf7f1). The proven golden config (hidden 128, lr 0.01, epochs
+300) lives in `sessions/golden/model.opts`. The design notes below are
+what was built unless marked otherwise.
 
 ## Guiding principle
 

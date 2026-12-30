@@ -6,8 +6,9 @@ backed by a command + observed result in docs/tests/<wp-id>.md.
 
 ## Harness
 
-- Unit tests: `tests/test_game.cpp` (pure game logic, no ncurses), run via
-  ctest. One command per compiler:
+- Unit tests: `tests/test_*.cpp` — game logic (pure, no ncurses), C4.5 glue
+  + tree reader, MLP net, session storage, score history, audio contract,
+  mirror augmentation — run via ctest. One command per compiler:
   - gcc:   `/home/dp/.local/bin/cmake -B build-gcc -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ && /home/dp/.local/bin/cmake --build build-gcc && (cd build-gcc && /home/dp/.local/bin/ctest --output-on-failure)`
   - clang: `/home/dp/.local/bin/cmake -B build-clang -DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18 -DCMAKE_CXX_FLAGS="-isystem/usr/include/c++/13 -isystem/usr/include/x86_64-linux-gnu/c++/13" -DCMAKE_EXE_LINKER_FLAGS="-L/usr/lib/gcc/x86_64-linux-gnu/13" && /home/dp/.local/bin/cmake --build build-clang && (cd build-clang && /home/dp/.local/bin/ctest --output-on-failure)`
 - E2E (ncurses UI, real binary under a pty): `python3 tests/e2e_pty.py <binary>`.

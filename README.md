@@ -65,9 +65,9 @@ brew install ncurses                          # (+ cmake if wanted)
 
 - Sound is off by default; `aplay` (alsa-utils) is only needed once enabled.
 - Tree-based autoplay/training additionally needs the C4.5 R8 trainer built
-  from `contrib/` (see [Licensing](#licensing--contrib)); without it the tree
-  actor falls back to a per-column majority baseline, while `play`, `train`
-  and `--actor search` are unaffected.
+  from `contrib/`; without it the tree actor falls back to a per-column
+  majority baseline, while `play`, `train` and the search actor are
+  unaffected. The MLP net backend is pure in-tree C++ and needs nothing extra.
 
 ## Build
 
@@ -85,8 +85,8 @@ Tests:
 cd build-cmake && ctest                        # cmake path (Catch2 v3 via FetchContent)
 ```
 
-Training the tree actor needs the C4.5 R8 trainer in `contrib/` — see
-[Licensing](#licensing--contrib) before publishing anything.
+Training the tree actor needs the C4.5 R8 trainer in `contrib/`; the net
+backend (`--policy net`) is pure in-tree C++ and needs nothing extra.
 
 ## Quick start
 
@@ -134,25 +134,38 @@ level,orient,hcol,lines` — see docs/training-schema.md). This is the dataset
 the decision tree is trained on. `u` undoes the last locked piece so a
 misplacement never enters the dataset.
 
-### `autoplay` — the tree actor
+### `autoplay` — the learned actor (tree or net)
 
 ```sh
-./build/aitetris autoplay --session mydata          # C4.5 tree plays
-./build/aitetris autoplay --session mydata -v       # + rule dump before play
-./build/aitetris autoplay --session mydata --seed 42 --actor tree
+./build/aitetris autoplay --session mydata              # C4.5 tree plays (default)
+./build/aitetris autoplay --session mydata --policy net # MLP plays
+./build/aitetris autoplay --session mydata -v           # + rule dump before play
+./build/aitetris autoplay --session mydata --seed 42 --policy tree
 ```
 
-The session's C4.5 decision tree plays. Per piece: extract spawn features →
-classify → apply the predicted orientation/column. The first run on a dataset
-trains the model (R8 trainer, behind a progress bar); later runs reuse it
-unless `AITETRIS_FORCE_TRAIN=1`. Requires a session with training rows —
-`autoplay` refuses to run against an empty/missing session instead of
-silently dropping every piece.
+`--policy tree|net` picks the learner; `--actor`/`--model` are accepted
+aliases (last flag wins). Per piece: extract spawn features → classify →
+apply the predicted orientation/column. The first run on a dataset trains
+that policy (tree: R8 trainer behind a progress bar; net: hand-written MLP,
+OpenMP-parallel); later runs reuse it unless `AITETRIS_FORCE_TRAIN=1`.
+Requires a session with training rows — `autoplay` refuses to run against
+an empty/missing session instead of silently dropping every piece.
 
-### `autoplay --actor search` — the built-in perfect player
+The net backend (`src/net.{h,cpp}`, `net_model.*`) is a deliberately tiny
+26 → `hidden` (tanh) → two-softmax-heads MLP: an orientation head masked
+per piece (O=1, I/S/Z=2, L/J/T=4 legal classes) and a final-column head
+(10 logits). Hand-written Adam, plain-text weights in `model.net` (readable
+like the tree's `rules.txt`), loss curve in `model.train.log`. Tunables:
+`AITETRIS_NET_HIDDEN` / `_EPOCHS` / `_LR` / `_BATCH` / `_SEED`, or the
+per-session `model.opts` file (env wins; defaults: hidden 32, epochs 20,
+batch 256, lr 3e-3, seed 20261227). A session may hold both models side by
+side; `session list` shows a `top-tree`/`top-net` column per policy.
+Design rationale: `docs/nn-plan.md`.
+
+### `autoplay --policy search` — the built-in perfect player
 
 ```sh
-./build/aitetris autoplay --actor search            # no session, no model
+./build/aitetris autoplay --policy search           # no session, no model
 ```
 
 This actor learns nothing. For every spawned piece it:
@@ -186,7 +199,7 @@ What that means in practice:
 ```sh
 ./build/aitetris session new mydata        # create + activate
 ./build/aitetris session use mydata        # activate existing
-./build/aitetris session list              # rows + top autoplay score + lines/piece + last-modified per session
+./build/aitetris session list              # rows + per-policy top scores (tree/net/search) + lines/piece + last-modified
 ./build/aitetris session delete mydata     # --force to delete the active set
 ./build/aitetris session retrain mydata    # retrain the model from current rows
 ```
@@ -200,7 +213,8 @@ What that means in practice:
 ./build/aitetris autoplay --session demo -v
 #   4. first run trains the C4.5 tree (progress bar), then the tree plays
 ./build/aitetris autoplay --session demo   # 5. later runs reuse the model
-./build/aitetris autoplay --actor search   # 6. compare against the oracle
+./build/aitetris autoplay --session demo --policy net  # 6. or train the MLP instead
+./build/aitetris autoplay --policy search   # 7. compare against the oracle
 ```
 
 ## Example use cases
@@ -223,7 +237,7 @@ Every game-over is appended to `~/.aitetris/scores.json`
 ```sh
 ./build/aitetris session new mydata        # create + activate a dataset
 ./build/aitetris session use mydata        # switch back to it later
-./build/aitetris session list              # rows + top autoplay score + lines/piece + last-modified per session
+./build/aitetris session list              # rows + per-policy top scores (tree/net/search) + lines/piece + last-modified
 ./build/aitetris session retrain mydata    # retrain the tree from current rows
 ./build/aitetris session delete mydata --force
 ```
@@ -247,11 +261,12 @@ Grow the data and watch the agreement climb:
 scripts/bench.sh demo 12 0 20261225            # headless lines/piece benchmark
 ```
 
-### Compare the tree against the perfect player
+### Compare the learners against the perfect player
 
 ```sh
 ./build/aitetris autoplay --session demo        # trained tree actor
-./build/aitetris autoplay --actor search        # oracle ceiling (needs no training)
+./build/aitetris autoplay --session demo --policy net  # trained MLP actor
+./build/aitetris autoplay --policy search        # oracle ceiling (needs no training)
 scripts/learning-curve.sh                        # heldout agreement vs set size
 ```
 
@@ -280,6 +295,13 @@ trajectories for offline analysis (see `tools/learnability.cpp`).
 | `AITETRIS_NO_SAVE=1` | don't write `~/.aitetris/scores.json` |
 | `AITETRIS_SCHEMA` | feature-schema variant (see `scripts/schema_probe.sh`) |
 | `AITETRIS_C45_OPTS` | extra options passed to the C4.5 trainer |
+| `AITETRIS_NET_HIDDEN` / `_EPOCHS` / `_LR` / `_BATCH` / `_SEED` | MLP training overrides (defaults: hidden 32, epochs 20, batch 256, lr 3e-3; env wins over `<session>/model.opts`) |
+| `AITETRIS_MUSIC=gb` | soundtrack uses the Game-Boy-transcribed Korobeiniki melody instead of the house tune (with sound on) |
+| `AITETRIS_TIEBREAK` | tools: reservoir vs lexicographic tie-break (the label A/B of docs/training-schema.md) |
+| `AITETRIS_TEACHER_PLY` | tools: teacher search depth (1 = greedy, 2 = lookahead) |
+| `AITETRIS_GA_W` | scripts: seed weights for the GA weight search (`scripts/redistill_ga.sh`) |
+| `AITETRIS_LOG_DIR` | all: redirect run logs (test isolation) |
+| `AITETRIS_OPENING_SEARCH` | game/tools: play the first N pieces of each game with the search actor (hybrid openings) |
 | `AITETRIS_SESSIONS` | override the sessions directory |
 | `AITETRIS_LOG_DIR` | override the run-log directory |
 | `AITETRIS_TIEBREAK` | tie-break mode for teacher placement ties (`reservoir` default, `lex` for the A/B in paper §4) |
@@ -298,7 +320,7 @@ training data:
 - `learnability` — decisive experiment: can C4.5 learn the teacher's policy?
 - `synth_control` — positive control (learn a known function)
 - `probe_play` — play-time agreement between tree and search actors
-- `bench_autoplay` — fixed benchmark harness (pieces/game)
+- `bench_autoplay` — fixed benchmark harness (pieces/game; `--policy search|tree|evaltree|net`)
 - `scripts/bench.sh`, `learning-curve.sh`, `redistill_ga.sh`,
   `scripts/ga_weights.py` — benchmark / learning-curve / GA weight search
 - `scripts/schema_probe.sh` — feature-schema variants
@@ -309,7 +331,8 @@ training data:
 
 - `src/` — game engine (`game.{h,cpp}`, pure logic, no I/O), ncurses UI
   (`ui.cpp`, the only file that includes ncurses), C4.5 glue (`c45*`),
-  sessions (`session*`), score history, header-only sound (`audio.h`)
+  hand-written MLP (`net*`, behind the `classify.h` seam), sessions
+  (`session*`), score history, header-only sound (`audio.h`)
 - `tests/` — Catch2 unit tests + `e2e_pty.py`
 - `tools/`, `scripts/` — dataset generators, benchmarks, style tooling
 - `docs/` — `SPEC.md` (design + classic fidelity), `TODO.md` (living backlog),
@@ -318,7 +341,7 @@ training data:
   regenerate its figures with `docs/paper/make_figs.py`),
   `score-history-design.md`, historical WP notes, `refs/` (reference
   images), `screenshots/` (README screenshots)
-- `contrib/` — **proprietary** C4.5 R8 trainer source (see Licensing)
+- `contrib/` — C4.5 R8 trainer source (external trainer subprocess)
 - `legacy/` — archived 2002 C++ game; style reference only, never built
 - `data/` — `golden-training.csv` seed dataset
 - `sessions/` — runtime training sessions (gitignored)
@@ -327,11 +350,6 @@ training data:
 
 Project code is **GPL v2 or later** (`COPYING`). All third-party pieces:
 
-- `contrib/c4.5r8` — J.R. Quinlan's C4.5 R8: *"may not be distributed in
-  any form without permission of the copyright holder."* It is used as an
-  external trainer subprocess (no proprietary code is linked into the
-  `aitetris` binary), but the tarballs themselves **must not be redistributed**.
-  Keep this repository private, or strip `contrib/` before publishing.
 - ncurses (MIT-style) and Catch2 (BSL-1.0, tests only) are GPL-compatible.
 - `aplay`/alsa-utils (GPL) is a runtime subprocess, not linked.
 - The soundtrack synthesizes the Korobeiniki melody — a public-domain folk

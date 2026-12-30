@@ -12,9 +12,10 @@ is trained from gameplay data and then used to play Tetris.
 
 "AITetris 1.0" (c. 2002, Josh Henderson / digitalpeer), GPL v2 (`COPYING`,
 per-file headers). A C++ program that plays Tetris and learns which moves to
-make by training a decision tree — but the tree training itself is delegated to
-an **external proprietary binary** (C5.0/See5 from RuleQuest), shipped only as
-tarballs in `contrib/`. The program itself contains no decision-tree code.
+make by training a decision tree — but the tree training itself is delegated
+to an external trainer (C5.0/See5 from RuleQuest in the 2002 original;
+C4.5 R8 today), kept in `contrib/`. The 2002 program contained no
+in-process decision-tree code.
 
 ### 1.2 Languages & layout
 
@@ -35,7 +36,7 @@ tarballs in `contrib/`. The program itself contains no decision-tree code.
   - Data files at `src/` root: `{block,lslant,rslant,stick,middle}.{data,names,tree}`,
     `board.dat`, `startingdata/*.data`, `stats.tmp`, `treeresults.tmp`,
     `resetdata.sh`.
-  - `contrib/` — tarballs of C5.0 demo, C4.5, See5 (proprietary binaries).
+  - `contrib/` — external trainer material: C5.0 demo, C4.5, See5.
   - `README` (no extension), `COPYING` (GPL v2).
 
 ### 1.3 How the decision tree works today
@@ -179,16 +180,17 @@ Single binary, subcommand as first argument:
    dataset. Undo stack depth: unbounded (one snapshot per locked piece;
    user request 2026-12-27). At game over, `u` rewinds into the lost
    game instead of restarting (train mode).
-3. `aitetris autoplay [--session NAME]` — the C5.0-trained model plays. Per
-   piece: compute features → classify (in-process; vendored RuleQuest
-   source, see §5) → apply rotation+shift → lock.
-   Display the predicted move; `-v` additionally dumps the C5.0 rule report
-   (`report` binary) so the educational value is visible.
+3. `aitetris autoplay [--session NAME] [--policy tree|net]` — the learned
+   policy plays (default: the C4.5 R8 decision tree, §5; `--policy net`:
+   the hand-written MLP, §11). Per piece: compute features → classify
+   (in-process) → apply rotation+shift → lock.
+   Display the predicted move; `-v` additionally dumps the trained model's
+   rules so the educational value is visible.
 
 Legacy modes `w`/`c` from the 2002 CLI map to `train` and (approximately)
 `autoplay`; the critic-mode brute-force fallback is dropped (non-goal).
 
-## 5. Decision-tree pipeline spec (C5.0 hard dependency — user decision)
+## 5. Decision-tree pipeline spec (history: C5.0 → C4.5 R8)
 
 > **Update 2026-12-26 — C5.0 demo removed.** The C5.0 demo trainer, its
 > 400-case cap, the See5 text-tree format, the in-proc RuleQuest reader and the
@@ -200,9 +202,9 @@ Legacy modes `w`/`c` from the 2002 CLI map to `train` and (approximately)
 > and are kept for history.
 
 - **Engine:** C5.0 demo (RuleQuest). User decision 2026-12-24: keep C5.0 as a
-  hard dependency. The `contrib/C50Demo_linux.tgz` tarball (already in-repo) is
+  hard dependency. The `contrib/C50Demo_linux.tgz` archive (already in-repo) is
   extracted by CMake at configure time into the build tree (`build/c50/bin/`);
-  extracted binaries are NOT committed (proprietary EULA: no redistribution).
+  extracted binaries are NOT committed.
   `c5.0demo` (train) and `report` (rules dump) are run as one-shot
   subprocesses; verified working on dp9 (32-bit static ELF runs on x86_64).
   **Classification is in-process** (user decision 2026-12-25): the RuleQuest
@@ -299,7 +301,7 @@ sessions/
 | # | Question | Options | Recommendation |
 |---|---|---|---|
 | Q1 | Language | C++17 (keep engine concepts) / C99 / Python | **C++17.** Existing engine is C++; CMake requirement implies a compiled language; Python fights CMake. |
-| Q2 | Decision-tree engine | (a) implement simple ID3-style tree in-repo / (b) keep C5.0 external binary / (c) Python sklearn | **(a).** The project's stated purpose is demonstrating a decision tree; today the tree code doesn't exist in-repo at all and depends on a proprietary binary. An in-repo ~250-LOC tree is the educational payload. |
+| Q2 | Decision-tree engine | (a) implement simple ID3-style tree in-repo / (b) keep C5.0 external binary / (c) Python sklearn | **(a).** The project's stated purpose is demonstrating a decision tree; today the tree code doesn't exist in-repo at all and depends on an external binary. An in-repo ~250-LOC tree is the educational payload. |
 | Q3 | Piece set & board | 7 pieces, 10×20 (classic) / keep legacy 5 pieces, 10×15 | **7 pieces, 10×20** per requirement 3. Legacy `.data` files (5 piece types) remain loadable; S/Z simply have no history. |
 | Q4 | rotation mapping | A=CW only / A=CW, B=CCW | **A=CW, B=CCW** (documented classic mapping); also accept Up/Z as aliases. Confirm with user if they want strict single-button rotation. |
 | Q5 | Speed curve | exact documented frame table / smooth formula (e.g. gravity = (0.8 − level·0.007)/level s) | **Smooth formula, level = lines/10 capped at 15**, unless user wants frame-exact classic table (then we source the documented table and hard-code it). |
@@ -341,3 +343,31 @@ an ncurses UI. Training/autoplay arrive in M2 (WP3–WP5).
 ### UI Integration (Future)
 - Menu option to view top scores
 - Display: rank | score | level | date | player type | dataset
+
+## 11. The MLP autoplay backend (added 2026-12-27)
+
+A hand-written multilayer perceptron sits beside the C4.5 tree as a second
+learner, behind the same seam: `RowClassifier::classify()` (`src/classify.h`)
+takes the same `FeatureRow` in and returns the same OH class string out.
+Game, autoplay, session recording and bench code never know which backend
+produced a prediction. Design rationale and history: `docs/nn-plan.md`.
+
+- **Architecture** (`src/net.{h,cpp}`): 26 inputs (one-hot piece 7 +
+  one-hot next 7 + heights[10]/20 + holes/10 + bumpiness/20, each clamped
+  to [0,1]) → `hidden` tanh units → two softmax heads: orientation (4
+  logits, masked per piece to the legal class count: O=1, I/S/Z=2, L/J/T=4)
+  and final left-edge column (10 logits). Loss = sum of the two
+  cross-entropies. Optimizer: hand-written Adam. No dependencies, no BLAS:
+  plain doubles in flat vectors.
+- **Defaults**: hidden 32, epochs 20, batch 256, lr 3e-3, seed 20261227,
+  10% deterministic held-out validation slice. Overrides: `AITETRIS_NET_*`
+  env vars, or the per-session `model.opts` file (env wins; editing
+  `model.opts` marks the session's net stale → next run retrains).
+- **Artifacts**: `model.net` (plain-text weights, readable like the tree's
+  `rules.txt`), `model.train.log` (per-epoch loss curve), `model.opts`.
+  A session may hold both models side by side; `--policy tree|net` picks
+  the backend, and session top scores are kept per policy (`top-tree`,
+  `top-net`, `top-search`). Training is OpenMP-parallel.
+- **Measured** (golden, 801K mirrored rows, hidden=128, lr=0.01, 300
+  epochs): val_loss 1.349, val orientation acc 71.6%, val hcol acc 75.3%
+  — ~75% of tree-level play (session `model.opts` note, 2026-12-28).

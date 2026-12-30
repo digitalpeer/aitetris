@@ -54,17 +54,17 @@ CSV columns (superset — record more than the model consumes):
 | `hcol` | 0-9 | final left-edge column of the locked piece |
 | `lines` | 0-4 | lines cleared by this piece — outcome column for future filtering/weighting, **not** a feature (unavailable at inference) |
 
-## Model schema (C5.0 `.data`/`.names`)
+## Model schema (`.data`/`.names`)
 
 - Features: `piece`, `next`, `h0..h9`, `holes`, `bump` (14 attributes;
   constant-valued columns are dropped by the trainer, so a model may declare
   fewer). Piece/next enumerated; heights enumerated 0-18; holes/bump
-  continuous (C5.0 bins numerics itself). Plain-language reference: see
+  continuous (the trainer bins numerics itself). Plain-language reference: see
   `docs/DECISION-TREE.md`.
 - Class: two-digit `OH` string (orient first, hcol second) — legacy-compatible
   format; `.names` answer enumeration 00-39 covers all, canonical orient uses a
   per-piece subset (O rows only ever use 00-09, etc.).
-- Single tree with piece as a feature (C5.0 splits on it first anyway). This is
+- Single tree with piece as a feature (the tree splits on it first anyway). This is
   already an improvement over legacy's 5 separate per-piece trees, which
   fragmented data and prevented cross-piece generalization ("flat is good").
 - The rich CSV superset means the model schema can iterate (outcome filtering,
@@ -75,7 +75,7 @@ CSV columns (superset — record more than the model consumes):
 - Clamp hcol label digit 0-14 -> 0-9. Orient digit passes through as-is
   (legacy seed `.data` files are 1-row placeholders; not worth canonicalizing).
 - Piece feature for legacy rows: best-effort stem map (stick->I, block->O,
-  middle->T, lslant/rslant->S/Z or L/J is ambiguous) else C5.0 missing (`?`).
+  middle->T, lslant/rslant->S/Z or L/J is ambiguous) else missing (`?`).
 - Format-compat test stays: one legacy `middle.data` trains + classifies.
 
 ## Resolved (user, 2026-12-25)
@@ -214,3 +214,13 @@ End-to-end check (bench tree, 60 games, seed 20261225): 100K-row golden
 -> 41.2 pieces/game; 400K-row set -> 57.0 pieces
 /game. More data helps play as well as agreement; the cost is C4.5
 training time (100K: minutes; 200K: ~6 min; 400K: ~15 min).
+
+## Both learners consume the same rows
+
+The tree (C4.5 R8) and the MLP (`--policy net`) train on the exact same
+`sessions/<name>/training.csv`: the CSV's spawn columns are the shared
+contract. The tree enumerates piece/next as categorical splits and bins
+heights/holes/bump itself; the net packs the same spawn features into 26
+normalized doubles (one-hot piece/next) — see `docs/DECISION-TREE.md` §8
+and `src/net.h`. Mirror-augmented CSVs, seeds and holdout discipline are
+shared; only the learner differs.

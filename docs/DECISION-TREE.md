@@ -7,8 +7,10 @@ aspect of the project is documented for anyone reading the code.
 
 ## 1. What the model is
 
-One C5.0 decision tree (Quinlan's successor to C4.5), trained in batch from
-the session CSV and consulted **once per falling piece**. It is a *policy*:
+One C4.5 decision tree (Quinlan R8, native trainer in `contrib/c4.5r8`),
+trained in batch from the session CSV and consulted **once per falling
+piece**. A second learner — a hand-written MLP (§8) — consumes the exact
+same rows behind the same seam. It is a *policy*:
 a function from an observed game state to a move.
 
 It is a **1-ply policy**: at inference it performs a single forward pass
@@ -22,7 +24,7 @@ inputs (14 features, captured at piece spawn)
         |
         v
   +----------+
-  |  C5.0    |  one forward pass, root-to-leaf
+  |  C4.5    |  one forward pass, root-to-leaf
   |  tree    |
   +----------+
         |
@@ -44,13 +46,13 @@ on the same way.
 | 1 | `piece` | 0-6 | the falling piece: I=0, O=1, T=2, S=3, Z=4, J=5, L=6 (nominal) |
 | 2 | `next` | 0-6 | the preview piece (nominal) — gives the tree one piece of lookahead signal |
 | 3-12 | `h0..h9` | 0-18 | per-column **top reach**: `kBoardHeight - topmost occupied row`; 0 if the column is empty. Ordered/ordinal — this is the "board surface" profile |
-| 13 | `holes` | >=0 | total **covered empties**: empty cells with an occupied cell above them in the same column (continuous; C5.0 bins it) |
+| 13 | `holes` | >=0 | total **covered empties**: empty cells with an occupied cell above them in the same column (continuous; the trainer bins it) |
 | 14 | `bump` | >=0 | **bumpiness**: sum of \|h[i]-h[i+1]\| over adjacent column pairs (continuous) |
 
 Notes:
 
 - Columns that are constant across the whole training set are **dropped**
-  from the generated `.names`/`.data` (C5.0 rejects single-valued
+  from the generated `.names`/`.data` (the trainer rejects single-valued
   attributes), so a given model may declare fewer than 14 attributes.
 - The CSV records two more columns that are deliberately **not model
   features**: `level` (outcome analysis only — level changes speed, not
@@ -95,17 +97,16 @@ Per piece, in autoplay (`src/ui.cpp: runAutoplayLoop`):
 
 ## 5. Training pipeline
 
-`src/c50.cpp: trainC50`: session CSV rows -> uniform down-sample to
-**≤400 cases** (fixed seed `kSampleSeed=20261225`, reproducible) ->
-`.data` + `.names` -> `c5.0demo` subprocess -> `.tree`; classification is
-in-process; `report` dumps human-readable rules to `rules.txt`.
+`src/c45.cpp: trainC45`: session CSV rows -> `.data` + `.names` -> native
+C4.5 R8 trainer (`contrib/c4.5r8/R8/Src/c4.5`, uncapped) -> `.tree`;
+classification is in-process (`src/c45_model.cpp`, R8 binary-tree reader);
+rules are dumped to `rules.txt`. The net backend's twin is
+`src/net_model.cpp: trainNet` (§8).
 
-**The 400-case cap is a hard limit of the C5.0 *demo* trainer** ("cannot
-process more than 400 cases"). Sessions larger than 400 rows (mine2: 492,
-golden: 450) are sampled down — rows beyond the cap do not influence the
-trained tree at all. If more training data is ever meant to help, this cap
-must be addressed first (e.g. build the trainer from `contrib/c4.5r8`
-source, or stratify the sample to cover the label space evenly).
+**History: the 400-case cap is gone.** The C5.0 *demo* trainer capped
+training at 400 cases ("cannot process more than 400 cases"); it was
+removed 2026-12-26 when the native, uncapped R8 trainer replaced it.
+Sessions train in full today (golden: 801K rows).
 
 ## 6. What determines how well autoplay plays
 
@@ -120,7 +121,8 @@ The tree is only as good as three things, in this order of leverage:
    "surface" but not, e.g., well depth or row-completion potential; with few
    features the tree memorizes specific board patterns instead of learning
    general principles.
-3. **Data volume and coverage.** Bounded by the 400-case cap (above) and by
+3. **Data volume and coverage.** Bounded by dataset size (the old 400-case
+   cap is gone — §5) and by
    how much of the label space the demonstrations cover (e.g. the golden
    dataset never exercises orientation classes 2/3 for T/J/L pieces).
 
@@ -129,10 +131,10 @@ architectural ceiling, and it is fine for this project's purpose: the
 deliverable is a *decision-tree demonstration*, and a well-trained tree
 plays solidly within that ceiling.
 
-## 7. The search-based labeler (proposed): what changes and what doesn't
+## 7. The search-based labeler: what changes and what doesn't
 
 **What doesn't change:** the model. Same 14 inputs, same `OH` output, same
-C5.0 trainer, same 1-ply forward pass. The decision-tree demonstration is
+C4.5 trainer, same 1-ply forward pass. The decision-tree demonstration is
 untouched.
 
 **What changes:** only the *generator of the training CSV* — i.e. the
@@ -162,9 +164,34 @@ best move. The dataset then demonstrates *search-quality* play.
 pieces to the board surface with *hand-written* rules (height profile only,
 5 per-piece trees) plus a brute-force `criticMode` fallback that scored all
 40 moves with hand-rolled heuristics. The current system has the same
-structure — board surface -> move — but the mapping is *learned* by C5.0
-instead of hand-coded, with richer inputs (`next`, `holes`, `bump`) and
+structure — board surface -> move — but the mapping is *learned* (C4.5 tree,
+or the MLP of §8) instead of hand-coded, with richer inputs (`next`, `holes`, `bump`) and
 canonicalized labels. The proposed search-based labeler is essentially the
 legacy `criticMode` idea promoted from a runtime fallback to an offline
 training-data generator: the search happens once, at dataset-production
 time, and the tree is the distilled artifact that plays from it.
+## 8. The MLP counterpart (same rows, different learner)
+
+Since 2026-12-27 a hand-written multilayer perceptron is a second learner
+beside the tree, behind the same seam: `RowClassifier::classify()`
+(`src/classify.h`) — same `FeatureRow` in, same OH class string out. The
+game, autoplay, session recording and bench code never know which backend
+produced a prediction; `--policy tree|net` picks it.
+
+- **Input:** the same spawn features the tree sees, packed as 26 doubles —
+  one-hot piece (7) + one-hot next (7) + heights[10]/20 + holes/10 +
+  bumpiness/20 (each clamped to [0,1]). The categorical piece/next inputs
+  are one-hot instead of enumerated splits; that is the only difference in
+  what the two learners consume.
+- **Model:** 26 -> `hidden` tanh units -> two softmax heads: orientation
+  (4 logits, masked per piece to the legal class count: O=1, I/S/Z=2,
+  L/J/T=4) and final left-edge column (10 logits). Loss = sum of the two
+  cross-entropies. Hand-written Adam, batch 256, lr 3e-3 default; training
+  is OpenMP-parallel. Weights save as plain text (`model.net`) — readable
+  like `rules.txt` is for the tree.
+- **Why both:** the tree answers "which split did the data force?" and the
+  net answers "what does gradient descent prefer?" — same labels, same
+  holdout discipline (10% validation slice; loss curve appended to
+  `model.train.log`). Comparing them is the lesson.
+
+Design rationale and history: `docs/nn-plan.md`.

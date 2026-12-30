@@ -21,8 +21,8 @@ compile_commands.json
 __pycache__/
 *.pyc
 
-# Extracted vendor archives — reproducible from the committed tarballs;
-# not committed (C5.0 EULA: no redistribution of extracted binaries).
+# Extracted vendor archives — reproducible from the archives in contrib/;
+# not committed.
 contrib/C50Demo_linux/
 contrib/c4.5r8/
 build-cmake/
