@@ -40,4 +40,9 @@ build_run session tests/test_session.cpp
 build_run c45 tests/test_c45.cpp
 build_run c45_model tests/test_c45_model.cpp
 build_run audio tests/test_audio.cpp
+# The net test needs the OpenMP-parallel MLP sources (net.cpp/net_model.cpp),
+# which are not part of CORE_SRC; build it with -fopenmp separately.
+g++ "${COMMON[@]}" -fopenmp tests/test_net.cpp src/net.cpp src/net_model.cpp \
+    "${CORE_SRC[@]}" "${EXTRA_LIBS[@]}" -lgomp -o build/test_net
+./build/test_net
 echo "all tests passed"
