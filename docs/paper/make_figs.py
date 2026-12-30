@@ -438,6 +438,86 @@ def fig6_class_space(stats):
     write_svg("fig6-class-space.svg", "".join(s))
 
 
+# --------------------------------------------------------------------------
+# fig8 — net training tail (data: sessions/golden/model.train.log)
+# --------------------------------------------------------------------------
+
+# Embedded snapshot of the golden-session net's logged tail (epochs 259-300
+# of 300; the train log keeps only the last 42 epochs). Used only when the
+# live log is absent; the live file always wins when present.
+NET_LOSS_TAIL = [
+    (259, 1.38331, 1.38402), (260, 1.3842, 1.38485), (261, 1.38419, 1.37633),
+    (262, 1.38357, 1.37776), (263, 1.38438, 1.38365), (264, 1.38302, 1.36613),
+    (265, 1.3828, 1.36802), (266, 1.38236, 1.37579), (267, 1.38264, 1.38905),
+    (268, 1.38189, 1.36772), (269, 1.382, 1.37947), (270, 1.3813, 1.39751),
+    (271, 1.38066, 1.36405), (272, 1.3803, 1.3816), (273, 1.38027, 1.39206),
+    (274, 1.37953, 1.40369), (275, 1.37864, 1.3826), (276, 1.37823, 1.36501),
+    (277, 1.37745, 1.36897), (278, 1.37547, 1.39522), (279, 1.37608, 1.36071),
+    (280, 1.37574, 1.36794), (281, 1.37468, 1.37224), (282, 1.37467, 1.37431),
+    (283, 1.37317, 1.37195), (284, 1.37359, 1.36921), (285, 1.37214, 1.39496),
+    (286, 1.37197, 1.37644), (287, 1.37138, 1.35997), (288, 1.37126, 1.36142),
+    (289, 1.36933, 1.36892), (290, 1.36899, 1.37863), (291, 1.36888, 1.38005),
+    (292, 1.36801, 1.36017), (293, 1.36785, 1.39177), (294, 1.36761, 1.36221),
+    (295, 1.36672, 1.3574), (296, 1.36604, 1.35876), (297, 1.36599, 1.36425),
+    (298, 1.36524, 1.35795), (299, 1.36498, 1.36433), (300, 1.36403, 1.34919),
+]
+
+
+def fig8_net_loss():
+    import re
+    pts, total = None, 300
+    log = os.path.join(ROOT, "sessions", "golden", "model.train.log")
+    if os.path.exists(log):
+        found = []
+        with open(log, "r", errors="replace") as f:
+            for line in f:
+                m = re.search(r"epoch (\d+)/(\d+) train_loss=([\d.]+) val_loss=([\d.]+)", line)
+                if m:
+                    found.append((int(m.group(1)), float(m.group(3)), float(m.group(4))))
+                    total = int(m.group(2))
+        if found:
+            pts = found
+    if pts is None:
+        pts = NET_LOSS_TAIL
+    W, H = 760, 440
+    s = [svg_open(W, H)]
+    ex0, ex1 = pts[0][0], pts[-1][0]
+    s.append(text(W // 2, 26, f"fig8 — golden-session net: training tail (epochs {ex0}\u2013{ex1} of {total})", 15, "middle", INK, "bold"))
+
+    x0, x1 = 90, W - 40
+    y0, y1 = H - 70, 60
+    ly0, ly1 = 1.34, 1.41
+
+    def X(e):
+        return x0 + (e - ex0) / (ex1 - ex0) * (x1 - x0)
+
+    def Y(v):
+        return y0 - (v - ly0) / (ly1 - ly0) * (y0 - y1)
+
+    for v in [1.35, 1.36, 1.37, 1.38, 1.39, 1.40]:
+        s.append(f'<line x1="{x0}" y1="{Y(v)}" x2="{x1}" y2="{Y(v)}" stroke="#eee" stroke-width="1"/>')
+        s.append(text(x0 - 8, Y(v) + 4, f"{v:.2f}", 10.5, "end", "#666"))
+    for e in range(260, 301, 10):
+        s.append(f'<line x1="{X(e)}" y1="{y0}" x2="{X(e)}" y2="{y1}" stroke="#f4f4f4" stroke-width="1"/>')
+        s.append(text(X(e), y0 + 18, str(e), 10.5, "middle", "#666"))
+    s.append(f'<line x1="{x0}" y1="{y0}" x2="{x1}" y2="{y0}" stroke="#999"/>')
+    s.append(f'<line x1="{x0}" y1="{y0}" x2="{x0}" y2="{y1}" stroke="#999"/>')
+
+    def series(idx, color):
+        p = " ".join(f"{X(t[0]):.1f},{Y(t[idx]):.1f}" for t in pts)
+        s.append(f'<polyline points="{p}" fill="none" stroke="{color}" stroke-width="2.2"/>')
+
+    series(1, BLUE)  # train_loss
+    series(2, RED)   # val_loss
+    last = pts[-1]
+    s.append(text(X(last[0]) - 6, Y(last[1]) - 8, f"train {last[1]:.3f}", 10.5, "end", BLUE))
+    s.append(text(X(last[0]) - 6, Y(last[2]) + 16, f"val {last[2]:.3f}", 10.5, "end", RED))
+    s.append(text(x0 + 14, y1 + 20, "\u2014 train_loss", 11.5, "start", BLUE))
+    s.append(text(x0 + 14, y1 + 36, "\u2014 val_loss", 11.5, "start", RED))
+    s.append(text(W // 2, H - 16, f"flat past the plateau: the run stopped at epoch {ex1} with val_loss {last[2]:.3f} (the train log keeps its last {len(pts)} epochs)", 11.5, "middle", "#555"))
+    write_svg("fig8-net-loss.svg", "".join(s))
+
+
 def main():
     fig1_architecture()
     fig2_pipeline()
@@ -445,6 +525,7 @@ def main():
     fig4_variants()
     fig5_pruning()
     fig6_class_space(golden_stats())
+    fig8_net_loss()
 
 
 if __name__ == "__main__":

@@ -417,6 +417,8 @@ accuracy 71.6%, val hcol accuracy 75.3%. The logged tail of the curve (epochs
 259–300) is flat — val_loss 1.384 → 1.349 — i.e. the run was past its plateau
 when it stopped.
 
+![fig8](figs/fig8-net-loss.svg)
+
 Bench, same protocol as everywhere else in this paper (60 games, seed 20261225,
 level 0, identical rows): **the net survives 42.1 pieces/game (min 28, max 73)
 versus the tree's 63.5 (min 28, max 100)** — about two-thirds. The distillation

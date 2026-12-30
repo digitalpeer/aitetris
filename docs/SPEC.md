@@ -93,7 +93,9 @@ in-process decision-tree code.
 
 Principle: **few, clear files; boring code; every file readable in one sitting.**
 The educational payload is the decision-tree pipeline (training data → C5.0 →
-rules). User decision 2026-12-24: **C5.0 stays a hard dependency.** The teaching
+rules). User decision 2026-12-24: **C5.0 stays a hard dependency.** (Superseded
+2026-12-28: the C5.0 demo trainer was removed; the native C4.5 R8 trainer is
+now the sole training path.) The teaching
 value then lives in the session data files, the `.names` schema, and the
 human-readable rule dump the pipeline produces; the wrapper stays small,
 readable, and free of shell tricks.
