@@ -7,6 +7,9 @@ honestly, the results were not that good. This version modernizes the project
 across the board while keeping the original C4.5 R8 decision tree at its
 center: the gameplay is now actually usable and fun, and training works very
 well — record play, grow the dataset, watch the tree learn, then see it play.
+A neural net was added to the project later on: an MLP actor (`--policy net`)
+that trains on the same recorded rows as the tree — two inductive biases on
+identical data, one interface between them and the game.
 
 Gameplay follows the classic rules: 10-wide well, uniform-random piece
 sequence (no 7-bag), classic gravity/score/level tables (docs/SPEC.md §3).
