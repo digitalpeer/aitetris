@@ -26,7 +26,7 @@ void runTrainLoop(Game& game, const std::string& sessionName);
 // (tree backend only). searchActor=true selects the built-in perfect
 // player (2-ply search over all placements). modelBackend selects the
 // classifier seam: "tree" (C4.5, default) or "net" (hand-written MLP,
-// docs/nn-plan.md).
+// docs/SPEC.md §11).
 void runAutoplayLoop(Game& game, const std::string& sessionName,
                      bool verbose, bool searchActor = false,
                      const std::string& modelBackend = "tree");

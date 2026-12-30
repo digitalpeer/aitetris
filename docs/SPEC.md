@@ -351,7 +351,8 @@ A hand-written multilayer perceptron sits beside the C4.5 tree as a second
 learner, behind the same seam: `RowClassifier::classify()` (`src/classify.h`)
 takes the same `FeatureRow` in and returns the same OH class string out.
 Game, autoplay, session recording and bench code never know which backend
-produced a prediction. Design rationale and history: `docs/nn-plan.md`.
+produced a prediction. Design rationale: the system paper
+(`docs/paper/PAPER.md`).
 
 - **Architecture** (`src/net.{h,cpp}`): 26 inputs (one-hot piece 7 +
   one-hot next 7 + heights[10]/20 + holes/10 + bumpiness/20, each clamped

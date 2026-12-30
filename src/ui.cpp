@@ -927,7 +927,7 @@ void drawLoadProgress(size_t cases, double elapsedMs, double estMs, bool done,
 // autonomously — one model-guided action per piece (rotate to the goal
 // orientation class, slide to the goal alignment column, then drop).
 // modelBackend selects the classifier seam: "tree" (C4.5, default) or
-// "net" (the hand-written MLP, docs/nn-plan.md). Both model types may
+// "net" (the hand-written MLP, docs/SPEC.md §11). Both model types may
 // coexist in a session directory; the flag picks the backend.
 // AITETRIS_SKIP_TRAIN=1 reuses the existing model files instead of
 // retraining (protects a good tree from being overwritten).

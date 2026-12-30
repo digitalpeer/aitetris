@@ -428,7 +428,7 @@ int main(int argc, char** argv)
         return 1;
       }
 
-      // Optional backend selector (docs/nn-plan.md): --model net trains
+      // Optional backend selector (docs/SPEC.md §11): --model net trains
       // the MLP in-process; --model tree (default) uses the C4.5 tools.
       std::string modelBackend = "tree";
       for (int i = 4; i < argc; i++)

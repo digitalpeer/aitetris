@@ -164,7 +164,7 @@ int main(int argc, char** argv)
     }
     else if (std::strcmp(argv[i], "--model") == 0 && i + 1 < argc)
     {
-      // docs/nn-plan.md CLI: --model net selects the net backend.
+      // docs/SPEC.md §11 CLI: --model net selects the net backend.
       const std::string m = argv[++i];
       if (m == "net")
         netActor = true;

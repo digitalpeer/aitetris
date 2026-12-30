@@ -1,4 +1,4 @@
-// classify.h — the one seam both model backends share (docs/nn-plan.md).
+// classify.h — the one seam both model backends share (docs/SPEC.md §11).
 //
 // The game, autoplay loop, session recording and bench code only ever
 // see a RowClassifier: same FeatureRow in, same two-digit "OH" class

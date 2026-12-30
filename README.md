@@ -11,6 +11,10 @@ A neural net was added to the project later on: an MLP actor (`--policy net`)
 that trains on the same recorded rows as the tree — two inductive biases on
 identical data, one interface between them and the game.
 
+For the scientific explanation of how it all works — architecture, learning
+pipelines, experiments and results — see the paper:
+[docs/paper/PAPER.md](docs/paper/PAPER.md).
+
 Gameplay follows the classic rules: 10-wide well, uniform-random piece
 sequence (no 7-bag), classic gravity/score/level tables (docs/SPEC.md §3).
 Per-piece dither textures, line-flash, and a retro startup shell round out
@@ -35,10 +39,6 @@ High-level features:
   ncurses UI, Catch2 unit tests and a PTY end-to-end harness.
 
 ## Screenshots
-
-The startup shell (menu): start-level choice, `NEW GAME`, `TRAIN`, `EXIT`.
-
-![Startup shell](docs/screenshots/menu.png)
 
 Human play (`./build/aitetris play 0`): the 10×18 well with per-piece dither
 textures and the SCORE / LEVEL / LINES / NEXT panel.
@@ -163,7 +163,7 @@ like the tree's `rules.txt`), loss curve in `model.train.log`. Tunables:
 per-session `model.opts` file (env wins; defaults: hidden 32, epochs 20,
 batch 256, lr 3e-3, seed 20261227). A session may hold both models side by
 side; `session list` shows a `top-tree`/`top-net` column per policy.
-Design rationale: `docs/nn-plan.md`.
+Design rationale: see the system paper (`docs/paper/PAPER.md`).
 
 ### `autoplay --policy search` — the built-in perfect player
 
@@ -338,12 +338,11 @@ training data:
   (`session*`), score history, header-only sound (`audio.h`)
 - `tests/` — Catch2 unit tests + `e2e_pty.py`
 - `tools/`, `scripts/` — dataset generators, benchmarks, style tooling
-- `docs/` — `SPEC.md` (design + classic fidelity), `TODO.md` (living backlog),
-  `training-schema.md` (row schema), `DECISION-TREE.md`, `TEST-PLAN.md`,
-  `paper/PAPER.md` (system paper: architecture, experiments, what worked —
-  regenerate its figures with `docs/paper/make_figs.py`),
-  `score-history-design.md`, historical WP notes, `refs/` (reference
-  images), `screenshots/` (README screenshots)
+- `docs/` — `SPEC.md` (design + classic fidelity),
+  `training-schema.md` (row schema), `DECISION-TREE.md` (tree-model
+  reference), `paper/PAPER.md` (system paper: architecture, experiments,
+  what worked — regenerate its figures with `docs/paper/make_figs.py`),
+  `screenshots/` (README screenshots)
 - `contrib/` — C4.5 R8 trainer source (external trainer subprocess)
 - `data/` — `golden-training.csv` seed dataset
 - `sessions/` — runtime training sessions (gitignored)

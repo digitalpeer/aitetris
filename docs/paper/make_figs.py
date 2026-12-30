@@ -37,7 +37,7 @@ LEARNING_CURVE = [
     (200000, 56.50, 80.42),
 ]
 
-# docs/TODO.md — "Bench table (bench_autoplay, 60 games, seed 20261225, level 0)"
+# docs/paper/PAPER.md §7.2 — "Bench table (bench_autoplay, 60 games, seed 20261225, level 0)"
 BENCH_VARIANTS = [
     # (label, pieces/game mean)
     ("Baseline golden (400K rows)", 57.0),
@@ -286,7 +286,7 @@ def fig4_variants():
     W, H = 780, 380
     s = [svg_open(W, H)]
     s.append(text(W // 2, 26, "fig4 — bench_autoplay: mean pieces/game by training-data variant", 15, "middle", INK, "bold"))
-    s.append(text(W // 2, 44, "60 games, seed 20261225, level 0 (docs/TODO.md bench table)", 11, "middle", "#666"))
+    s.append(text(W // 2, 44, "60 games, seed 20261225, level 0 (paper §7.2 bench table)", 11, "middle", "#666"))
 
     x0 = 250
     x1 = W - 70

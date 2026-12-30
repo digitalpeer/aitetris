@@ -299,7 +299,7 @@ bool Mlp::saveText(const std::string& path) const
     return false;
 
   const Offsets o = offsetsFor(hidden_);
-  out << "# aitetris mlp v1 — plain-text weights (docs/nn-plan.md)\n";
+  out << "# aitetris mlp v1 — plain-text weights (docs/SPEC.md §11)\n";
   out << "# sections in order: W1 b1 Wo bo Wh bh; one number per line\n";
   out << "hidden " << hidden_ << "\n";
 

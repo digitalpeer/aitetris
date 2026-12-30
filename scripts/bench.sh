@@ -5,7 +5,7 @@
 # Defaults: session=golden games=12 level=0 seed=20261225
 #
 # Reports lines/piece, pieces survived and score per game + aggregates.
-# Compare datasets/schemas only under identical seed+level (docs/TODO.md).
+# Compare datasets/schemas only under identical seed+level (paper §7.2).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

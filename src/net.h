@@ -1,4 +1,4 @@
-// net.h — the deliberately tiny hand-written MLP (docs/nn-plan.md).
+// net.h — the deliberately tiny hand-written MLP (docs/SPEC.md §11).
 //
 // Architecture: 26 inputs -> `hidden` tanh units -> two softmax heads:
 //   - orientation head: 4 logits, masked per piece to the legal class

@@ -514,7 +514,7 @@ still open.
 
 ## 10. Future work (prioritized backlog)
 
-From `docs/TODO.md`, ordered by expected value per unit effort:
+Ordered by expected value per unit effort:
 
 1. **Mirror decomposition control** — mirror-augment to matched row count to
    isolate the symmetry prior from the data-size effect (§9.2). Cheap, and it
@@ -552,7 +552,7 @@ five `AITETRIS_NET_*` share one row). Eight had no README entry until this audit
 | `AITETRIS_FORCE_TRAIN` | game | retrain even when a model exists | keep |
 | `AITETRIS_AUTOPLAY_TRACE` | game/tools | 1: per-move trace, 2: + feature dump | keep — diagnostics |
 | `AITETRIS_EVAL_W` | tools | override the 5 board-eval weights | keep — weight-search knob |
-| `AITETRIS_DATASET` | game | label score-history rows with the dataset name | keep — user rule (docs/ux-feedback.md) |
+| `AITETRIS_DATASET` | game | label score-history rows with the dataset name | keep — user rule |
 | `AITETRIS_NO_SAVE` | game/tools | suppress session writes | keep — tests and benchmark runs |
 | `AITETRIS_SCHEMA` | game/tools | feature-schema variant (s0/s10/s11) | keep — experiment knob, for the record |
 | `AITETRIS_C45_OPTS` | game/tools | trainer pruning options string | keep — pruning sweeps |
@@ -586,7 +586,7 @@ via `sessions/golden/model.opts`). Figures:
 The implementation, the experiments and this document were produced through
 human-directed AI collaboration; the git history is the audit trail (commit
 `e234a42` golden promotion; the pruning/schema/split-target measurements are
-recorded in `docs/training-schema.md` and `docs/TODO.md` with their numbers).
+recorded in `docs/training-schema.md` with their numbers).
 
 ## References
 
