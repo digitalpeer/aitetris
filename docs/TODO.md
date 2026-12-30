@@ -98,6 +98,17 @@ Living list. Items reference the 2026-12-25 autoplay-quality plan.
       game-over/quit paths in runAutoplayLoop, suppressed by
       AITETRIS_NO_SAVE=1 like the global score history); rendered as a
       column by `session list` in src/main.cpp.
+- [x] **`session list`: key top scores by autoplay policy** (user
+      request 2026-12-29; DONE). A single `top` column conflated the
+      tree and net actors once a session could hold both models:
+      `sessions/<name>/top-scores` now keeps one `"<policy> <score>"`
+      line per actor (search / tree / net), `noteTopScore` keeps the
+      historical maximum per policy, and `session list` renders
+      `top-tree` / `top-net` columns (`top-search` appears only when
+      some session has a search-actor top). Legacy single-integer
+      `top-score` files migrate on the first write, attributed to the
+      session's current model type (tree wins when both models exist;
+      dropped when the session holds no model).
 - [x] **Training progress bar: block shapes** (user request 2026-12-27;
       DONE). The autoplay loading bar no longer uses ASCII `#`/`.`:
       completed cells render as full blocks (█), the leading fractional

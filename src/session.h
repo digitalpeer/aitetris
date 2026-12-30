@@ -5,7 +5,9 @@
 //     active                  ← one line: name of the active session
 //     <name>/training.csv     ← rows: piece,next,h0..h9,holes,bump,level,orient,hcol,lines
 //     <name>/rules.txt        ← dumped after training (see c45.h)
-//     <name>/top-score        ← historical top autoplay score (one integer)
+//     <name>/top-scores       ← historical top autoplay score per policy
+//                                (one "<policy> <score>" line each:
+//                                search / tree / net)
 
 #ifndef TETRIS_SESSION_H
 #define TETRIS_SESSION_H
@@ -42,7 +44,6 @@ std::string trainingCsvPath(const std::string& name);
 bool modelFresh(const std::string& sessionName,
                 const std::string& modelFile);
 std::string rulesTxtPath(const std::string& name);
-std::string topScorePath(const std::string& name);
 
 // Create sessions/<name> (and parent dirs) if missing.
 void ensureSession(const std::string& name);
@@ -56,15 +57,28 @@ void appendTrainingRow(const std::string& name, const FeatureRow& row);
 // dataset). False when the session has no rows or the file is unwritable.
 bool truncateLastTrainingRow(const std::string& name);
 
-// Historical top autoplay score for a session: the best score any
-// autoplay run has reached with this session's model. -1 when the
-// session has never recorded one (top-score file missing/corrupt).
-long long topScore(const std::string& name);
+// Historical top autoplay score, keyed by the actor that achieved it:
+// search (built-in perfect player), tree (C4.5 policy) or net (MLP
+// policy). -1 when that policy never recorded a score for the session
+// (top-scores file missing/corrupt). A legacy single-integer top-score
+// file is merged in on read, attributed to the session's current model
+// type (tree wins when both models exist — tree autoplay was the
+// historical default); it is dropped when the session holds no model.
+struct TopScores
+{
+  long long search = -1;
+  long long tree = -1;
+  long long net = -1;
+};
 
-// Record an autoplay score, keeping the historical maximum. Best-effort:
-// no-ops on invalid names, silent on write failure. The AITETRIS_NO_SAVE=1
+TopScores topScores(const std::string& name);
+
+// Record an autoplay score for one policy, keeping the historical maximum
+// per policy. Best-effort: no-ops on invalid names or policies outside
+// {search, tree, net}, silent on write failure. The AITETRIS_NO_SAVE=1
 // suppression policy lives with the caller (see ui.cpp), not here.
-void noteTopScore(const std::string& name, long long score);
+void noteTopScore(const std::string& name, const std::string& policy,
+                  long long score);
 
 // Load all parseable rows of a session ("" when missing/corrupt rows
 // are skipped line-by-line).
@@ -75,19 +89,19 @@ struct SessionInfo
   std::string name;
   std::size_t rows = 0;
   bool active = false;
-  // Model backend the session currently holds: "tree" (model.tree),
-  // "net" (model.net) or "" (nothing trained yet). Training one type
-  // deletes the other, so this cannot go stale (docs/nn-plan.md).
+  // Model backends the session currently holds: "tree", "net",
+  // "tree+net" or "" (nothing trained yet). Both model files may
+  // coexist; the autoplay --policy flag picks the backend.
   std::string modelType;
-  // Best score achieved by any autoplay run against this session's
-  // model; -1 when none recorded yet.
-  long long topScore = -1;
+  // Best autoplay score per actor (see TopScores); -1 per policy when
+  // that policy never recorded one.
+  TopScores topScores;
   // Mean lines cleared per training row (sum(lines)/rows): the
   // pace-independent efficiency axis for judging session quality.
   // 0.0 when the session has no rows yet.
   double linesPerPiece = 0.0;
   // Local-time "YYYY-MM-DD HH:MM" of the newest of training.csv /
-  // model.tree (empty when neither exists yet).
+  // model.tree / model.net (empty when none exists yet).
   std::string lastModified;
 };
 

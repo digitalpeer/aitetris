@@ -343,32 +343,58 @@ int main(int argc, char** argv)
       }
 
       // Table with column headers; the name column is sized to the
-      // longest session name so everything lines up.
+      // longest session name so everything lines up. Top scores are keyed
+      // by autoplay policy (user request 2026-12-29: a single "top"
+      // column conflated the tree and net actors); the top-search column
+      // appears only when some session has a search-actor top recorded.
       size_t nameW = 4; // header word "name"
-      for (const auto& info : infos)
-        if (info.name.size() > nameW)
-          nameW = info.name.size();
-
-      std::printf("%-2s %-*s %10s %10s %8s %5s  %s\n", "",
-                  static_cast<int>(nameW), "name", "rows", "top",
-                  "lines/pc", "model", "modified");
+      bool showSearch = false;
       for (const auto& info : infos)
       {
-        char top[32];
-        if (info.topScore >= 0)
-          std::snprintf(top, sizeof(top), "%lld", info.topScore);
+        if (info.name.size() > nameW)
+          nameW = info.name.size();
+        if (info.topScores.search >= 0)
+          showSearch = true;
+      }
+
+      auto fmtTop = [](long long v, char* buf, std::size_t n) {
+        if (v >= 0)
+          std::snprintf(buf, n, "%lld", v);
         else
-          std::snprintf(top, sizeof(top), "-");
+          std::snprintf(buf, n, "-");
+      };
+
+      if (showSearch)
+        std::printf("%-2s %-*s %10s %10s %10s %10s %8s %5s  %s\n", "",
+                    static_cast<int>(nameW), "name", "rows", "top-tree",
+                    "top-net", "top-search", "lines/pc", "model", "modified");
+      else
+        std::printf("%-2s %-*s %10s %10s %10s %8s %5s  %s\n", "",
+                    static_cast<int>(nameW), "name", "rows", "top-tree",
+                    "top-net", "lines/pc", "model", "modified");
+      for (const auto& info : infos)
+      {
+        char tree[32], net[32], search[32];
+        fmtTop(info.topScores.tree, tree, sizeof(tree));
+        fmtTop(info.topScores.net, net, sizeof(net));
+        fmtTop(info.topScores.search, search, sizeof(search));
         char eff[32];
         if (info.rows > 0)
           std::snprintf(eff, sizeof(eff), "%8.3f", info.linesPerPiece);
         else
           std::snprintf(eff, sizeof(eff), "%8s", "-");
-        std::printf("%-2s %-*s %10zu %10s %s %7s  %s\n",
-                    info.active ? "*" : "", static_cast<int>(nameW),
-                    info.name.c_str(), info.rows, top, eff,
-                    info.modelType.empty() ? "-" : info.modelType.c_str(),
-                    info.lastModified.c_str());
+        const char* model =
+            info.modelType.empty() ? "-" : info.modelType.c_str();
+        if (showSearch)
+          std::printf("%-2s %-*s %10zu %10s %10s %10s %s %7s  %s\n",
+                      info.active ? "*" : "", static_cast<int>(nameW),
+                      info.name.c_str(), info.rows, tree, net, search, eff,
+                      model, info.lastModified.c_str());
+        else
+          std::printf("%-2s %-*s %10zu %10s %10s %s %7s  %s\n",
+                      info.active ? "*" : "", static_cast<int>(nameW),
+                      info.name.c_str(), info.rows, tree, net, eff,
+                      model, info.lastModified.c_str());
       }
 
       return 0;

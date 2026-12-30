@@ -451,16 +451,18 @@ void saveScoreHistory(const Game& game, const char* playerType = "human")
   hist.save(path);
 }
 
-// Record the session's historical top autoplay score
-// (sessions/<name>/top-score; user request 2026-12-26: `session list`
-// shows each session's best-ever autoplay score). Suppressed by
+// Record the session's historical top autoplay score for one policy
+// (sessions/<name>/top-scores; user request 2026-12-29: the single
+// top-score column was misleading now that tree and net autoplay coexist,
+// so tops are keyed by actor: search / tree / net). Suppressed by
 // AITETRIS_NO_SAVE=1, same as the global score history. No-op when the
-// run has no session (--actor search plays without one).
-void noteAutoplayTopScore(const std::string& sessionName, const Game& game)
+// run has no session (--policy search can play without one).
+void noteAutoplayTopScore(const std::string& sessionName,
+                          const std::string& policy, const Game& game)
 {
   if (std::getenv("AITETRIS_NO_SAVE"))
     return;
-  noteTopScore(sessionName, game.score());
+  noteTopScore(sessionName, policy, game.score());
 }
 
 // Interactive play loop; assumes the terminal is already initialised.
@@ -937,6 +939,10 @@ void drawLoadProgress(size_t cases, double elapsedMs, double estMs, bool done,
 void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
                      bool searchActor, const std::string& modelBackend)
 {
+  // The actor that drives this run, for per-policy top scores: the
+  // search actor needs no model, modelBackend is "tree" or "net".
+  const std::string policy = searchActor ? "search" : modelBackend;
+
   // ---- Batch training pipeline (SPEC §6): rows -> trainer -> model ----
   // The search actor (built-in perfect player) needs no rows at all.
   const bool useNet = (modelBackend == "net");
@@ -1281,7 +1287,7 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
       if (!savedThisGame)
       {
         saveScoreHistory(game, "autoplay");
-        noteAutoplayTopScore(sessionName, game);
+        noteAutoplayTopScore(sessionName, policy, game);
         savedThisGame = true;
       }
 
@@ -1370,7 +1376,7 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
   if (!savedThisGame)
   {
     saveScoreHistory(game, "autoplay");
-    noteAutoplayTopScore(sessionName, game);
+    noteAutoplayTopScore(sessionName, policy, game);
   }
 
   g_modeLabel.clear();

@@ -15,6 +15,7 @@
 
 #include <cstdio>
 #include <fstream>
+#include <sstream>
 
 namespace tetris
 {
@@ -141,7 +142,14 @@ std::string rulesTxtPath(const std::string& name)
   return join(sessionDir(name), "rules.txt");
 }
 
-std::string topScorePath(const std::string& name)
+std::string topScoresPath(const std::string& name)
+{
+  return join(sessionDir(name), "top-scores");
+}
+
+// Legacy pre-2026-12-29 format: one integer, no policy key. Merged on
+// read and migrated (then removed) by the first noteTopScore write.
+std::string legacyTopScorePath(const std::string& name)
 {
   return join(sessionDir(name), "top-score");
 }
@@ -202,24 +210,116 @@ std::vector<FeatureRow> loadTrainingRows(const std::string& name)
   return rows;
 }
 
-long long topScore(const std::string& name)
+// Parse "<policy> <score>" lines of a top-scores file; unknown policies
+// and malformed lines are skipped, duplicate policy lines max-merge.
+TopScores parseTopScoresFile(const std::string& path)
 {
-  if (!isValidSessionName(name)) return -1;
-  std::ifstream in(topScorePath(name));
+  TopScores tops;
+  std::ifstream in(path);
+  std::string line;
+  while (std::getline(in, line))
+  {
+    std::istringstream ls(line);
+    std::string policy;
+    long long score = -1;
+    if (!(ls >> policy >> score) || score < 0) continue;
+    if (policy == "search")
+      tops.search = std::max(tops.search, score);
+    else if (policy == "tree")
+      tops.tree = std::max(tops.tree, score);
+    else if (policy == "net")
+      tops.net = std::max(tops.net, score);
+  }
+  return tops;
+}
+
+// Serialize in fixed search/tree/net order, skipping unrecorded policies.
+void writeTopScoresFile(const std::string& path, const TopScores& tops)
+{
+  std::ofstream out(path, std::ios::trunc);
+  if (!out) return;
+  const char* order[] = {"search", "tree", "net"};
+  const long long values[] = {tops.search, tops.tree, tops.net};
+  for (int i = 0; i < 3; i++)
+    if (values[i] >= 0)
+      out << order[i] << ' ' << values[i] << '\n';
+}
+
+// Which policy a legacy single-integer top-score file is attributed to:
+// the session's current model type — tree wins when both models exist
+// (tree autoplay was the historical default). "" when the session holds
+// no model: nothing to attribute to, the legacy value is dropped.
+std::string legacyTopScorePolicy(const std::string& name)
+{
+  if (isFile(join(sessionDir(name), "model.tree"))) return "tree";
+  if (isFile(join(sessionDir(name), "model.net"))) return "net";
+  return "";
+}
+
+long long readLegacyTopScore(const std::string& name)
+{
+  std::ifstream in(legacyTopScorePath(name));
   long long value = -1;
   // Scores are never negative; anything missing/corrupt reads as -1.
   if (in >> value && value >= 0) return value;
   return -1;
 }
 
-void noteTopScore(const std::string& name, long long score)
+TopScores topScores(const std::string& name)
+{
+  if (!isValidSessionName(name)) return TopScores{};
+  TopScores tops = parseTopScoresFile(topScoresPath(name));
+  // Pre-migration view: fold a still-present legacy file into the policy
+  // its model type implies (read-only; noteTopScore performs the actual
+  // migration and removes the legacy file).
+  const std::string policy = legacyTopScorePolicy(name);
+  const long long legacy = policy.empty() ? -1 : readLegacyTopScore(name);
+  if (policy == "search")
+    tops.search = std::max(tops.search, legacy);
+  else if (policy == "tree")
+    tops.tree = std::max(tops.tree, legacy);
+  else if (policy == "net")
+    tops.net = std::max(tops.net, legacy);
+  return tops;
+}
+
+void noteTopScore(const std::string& name, const std::string& policy,
+                  long long score)
 {
   if (!isValidSessionName(name)) return;
-  const long long current = topScore(name);
-  if (current >= 0 && score <= current) return;  // keep the maximum
+  if (policy != "search" && policy != "tree" && policy != "net") return;
   ensureSession(name);
-  std::ofstream out(topScorePath(name), std::ios::trunc);
-  if (out) out << score << "\n";
+
+  TopScores tops = parseTopScoresFile(topScoresPath(name));
+
+  // One-time legacy migration: the old single-integer file does not
+  // record which policy produced it; fold it into the policy its model
+  // type implies (dropped when the session holds no model) and remove it.
+  const std::string legacyPath = legacyTopScorePath(name);
+  const bool hadLegacy = isFile(legacyPath);
+  if (hadLegacy)
+  {
+    const long long legacy = readLegacyTopScore(name);
+    const std::string attr = legacyTopScorePolicy(name);
+    if (attr == "search")
+      tops.search = std::max(tops.search, legacy);
+    else if (attr == "tree")
+      tops.tree = std::max(tops.tree, legacy);
+    else if (attr == "net")
+      tops.net = std::max(tops.net, legacy);
+    unlink(legacyPath.c_str());
+  }
+
+  long long& cur = (policy == "search")   ? tops.search
+                   : (policy == "tree")    ? tops.tree
+                   : /* "net" */             tops.net;
+  const bool improved = (cur < 0 || score > cur);  // keep the maximum
+  if (improved) cur = score;
+
+  // Leave the file untouched when nothing changed (keeps the old
+  // skip-write behaviour for non-improving scores).
+  if (!hadLegacy && !improved) return;
+  writeTopScoresFile(topScoresPath(name), tops);
 }
 
 // True when training.csv is older than the session's current model file
@@ -266,7 +366,7 @@ std::vector<SessionInfo> listSessions()
     SessionInfo info;
     info.name = name;
     info.active = (name == active);
-    info.topScore = topScore(name);  // -1 when never autoplayed
+    info.topScores = topScores(name);  // -1 per policy: never recorded
     // Which backends does this session hold? (both may coexist)
     {
       std::string types;

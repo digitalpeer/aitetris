@@ -146,41 +146,97 @@ TEST_CASE("active session, list, delete")
 TEST_CASE("autoplay top score per session")
 {
   setenv("AITETRIS_SESSIONS", freshRoot("topscore").c_str(), 1);
+  const std::string root = tetris::sessionsRoot();
 
   tetris::ensureSession("alpha");
   tetris::ensureSession("beta");
 
   // No autoplay yet: -1 sentinel everywhere.
-  REQUIRE(tetris::topScore("alpha") == -1);
   {
+    const auto tops = tetris::topScores("alpha");
+    REQUIRE(tops.search == -1);
+    REQUIRE(tops.tree == -1);
+    REQUIRE(tops.net == -1);
     auto infos = tetris::listSessions();
     REQUIRE(infos.size() == 2);
     for (const auto& info : infos)
-      REQUIRE(info.topScore == -1);
+    {
+      REQUIRE(info.topScores.search == -1);
+      REQUIRE(info.topScores.tree == -1);
+      REQUIRE(info.topScores.net == -1);
+    }
   }
 
-  // noteTopScore keeps the historical maximum.
-  tetris::noteTopScore("alpha", 100);
-  REQUIRE(tetris::topScore("alpha") == 100);
-  tetris::noteTopScore("alpha", 50);  // lower score: no regression
-  REQUIRE(tetris::topScore("alpha") == 100);
-  tetris::noteTopScore("alpha", 250);
-  REQUIRE(tetris::topScore("alpha") == 250);
+  // noteTopScore keeps the historical maximum per policy; policies are
+  // independent axes.
+  tetris::noteTopScore("alpha", "tree", 100);
+  REQUIRE(tetris::topScores("alpha").tree == 100);
+  tetris::noteTopScore("alpha", "tree", 50);  // lower score: no regression
+  REQUIRE(tetris::topScores("alpha").tree == 100);
+  tetris::noteTopScore("alpha", "tree", 250);
+  REQUIRE(tetris::topScores("alpha").tree == 250);
+  tetris::noteTopScore("alpha", "net", 180);
+  REQUIRE(tetris::topScores("alpha").net == 180);
+  REQUIRE(tetris::topScores("alpha").tree == 250);
+  REQUIRE(tetris::topScores("alpha").search == -1);
 
-  // Invalid names are ignored, not crashed on.
-  tetris::noteTopScore("", 999);
-  tetris::noteTopScore("../evil", 999);
-  REQUIRE(tetris::topScore("") == -1);
+  // Unknown policies and invalid names are ignored, not crashed on.
+  tetris::noteTopScore("alpha", "evaltree", 999);
+  REQUIRE(tetris::topScores("alpha").tree == 250);
+  REQUIRE(tetris::topScores("alpha").net == 180);
+  tetris::noteTopScore("", "tree", 999);
+  tetris::noteTopScore("../evil", "tree", 999);
+  REQUIRE(tetris::topScores("").tree == -1);
 
-  // listSessions surfaces the per-session top score.
+  // listSessions surfaces the per-policy tops.
   auto infos = tetris::listSessions();
   REQUIRE(infos.size() == 2);
   for (const auto& info : infos)
   {
     if (info.name == "alpha")
-      REQUIRE(info.topScore == 250);
+    {
+      REQUIRE(info.topScores.tree == 250);
+      REQUIRE(info.topScores.net == 180);
+      REQUIRE(info.topScores.search == -1);
+    }
     else if (info.name == "beta")
-      REQUIRE(info.topScore == -1);
+    {
+      REQUIRE(info.topScores.tree == -1);
+      REQUIRE(info.topScores.net == -1);
+      REQUIRE(info.topScores.search == -1);
+    }
+  }
+
+  // Legacy migration: a single-integer top-score file with no model
+  // files behind it is unattributable and dropped on the first write.
+  {
+    std::ofstream legacy(root + "/beta/top-score");
+    legacy << "777\n";
+    legacy.close();
+    REQUIRE(tetris::topScores("beta").tree == -1);
+    REQUIRE(tetris::topScores("beta").net == -1);
+    tetris::noteTopScore("beta", "net", 42);
+    REQUIRE(tetris::topScores("beta").net == 42);
+    REQUIRE(tetris::topScores("beta").tree == -1);
+    struct stat st;
+    REQUIRE(stat((root + "/beta/top-score").c_str(), &st) != 0);
+  }
+
+  // Legacy migration: with model.tree present the legacy value
+  // attributes to the tree policy (tree autoplay was the default).
+  {
+    std::ofstream model(root + "/beta/model.tree");
+    model << "x\n";
+    model.close();
+    std::ofstream legacy(root + "/beta/top-score");
+    legacy << "999\n";
+    legacy.close();
+    REQUIRE(tetris::topScores("beta").tree == 999);  // read-path merge
+    tetris::noteTopScore("beta", "search", 7);
+    REQUIRE(tetris::topScores("beta").tree == 999);  // migrated + kept
+    REQUIRE(tetris::topScores("beta").search == 7);
+    struct stat st;
+    REQUIRE(stat((root + "/beta/top-score").c_str(), &st) != 0);
   }
 
   // listSessions surfaces lines/piece (sum(lines)/rows), the quality axis.
