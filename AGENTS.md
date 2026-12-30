@@ -3,13 +3,13 @@
 Rules for agents (coder/reviewer/tester) working in this repo.
 
 - C++ style: **Allman braces** — opening and closing braces each on
-  their own line, matching the `legacy/` archive. 2-space indent.
+  their own line, matching the 2002 originals in the git history. 2-space indent.
 - Blank line after every closer-only line (the original author's habit,
-  visible throughout `legacy/src/tetris/*.cpp`), except packed closer
+  visible throughout the 2002 sources in the git history), except packed closer
   runs and `else`/`case`/`default` continuations. Enforce with
   `scripts/reformat_blank_after_closer.py` (idempotent, insertion-only).
-- `legacy/` is the archived old C++ game: style reference only, never
-  modify.
+- The 2002 game code lives only in git history; do not re-add it to the
+  tree.
 - `src/game.{h,cpp}`: pure game logic, no I/O. `src/ui.cpp`: the only
   file that includes ncurses.
 - Board rendering: each game cell occupies **two terminal columns**

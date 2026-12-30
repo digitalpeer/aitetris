@@ -1,8 +1,8 @@
 # AITetris
 
 AITetris began as a college project in the early 2000s — a demonstration of
-decision-tree training using the game of Tetris (the original 2002 source is
-archived under `legacy/`). The first implementation was rudimentary and,
+decision-tree training using the game of Tetris (the original 2002 source
+remains in the git history). The first implementation was rudimentary and,
 honestly, the results were not that good. This version modernizes the project
 across the board while keeping the original C4.5 R8 decision tree at its
 center: the gameplay is now actually usable and fun, and training works very
@@ -345,7 +345,6 @@ training data:
   `score-history-design.md`, historical WP notes, `refs/` (reference
   images), `screenshots/` (README screenshots)
 - `contrib/` — C4.5 R8 trainer source (external trainer subprocess)
-- `legacy/` — archived 2002 C++ game; style reference only, never built
 - `data/` — `golden-training.csv` seed dataset
 - `sessions/` — runtime training sessions (gitignored)
 

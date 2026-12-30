@@ -37,8 +37,8 @@ asymmetries that we report rather than bury.
 
 ## 1. Introduction and lineage
 
-The project has two generations. The original AITetris (2002, archived under
-`legacy/`) trained one decision tree per piece on a height-only feature vector
+The project has two generations. The original AITetris (2002, preserved in the
+git history) trained one decision tree per piece on a height-only feature vector
 and used a brute-force `criticMode` search at play time. The 2026 rebuild keeps
 the spirit — an interpretable policy learned from data — and discards most of the
 machinery: one joint tree over a richer feature space, a deterministic seeded

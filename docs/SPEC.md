@@ -116,7 +116,6 @@ tests/
 docs/
   SPEC.md, PLAN.md, README.md (root README rewritten)
 sessions/              — created at runtime; one directory per training set (see §6)
-legacy/                — original 2002 sources moved here for reference, not built
 ```
 
 - Language: **C++17** (keeps existing engine concepts, CMake-friendly, no new
