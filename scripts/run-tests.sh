@@ -23,7 +23,7 @@ mkdir -p build
 COMMON=(-std=c++17 -O2 -Wall -Wextra -pthread -I src -I "$CATCH_INC" "${EXTRA_INC[@]}")
 CORE_SRC=(src/game.cpp src/score_history.cpp src/feature_rows.cpp
           src/session.cpp src/runlog.cpp src/c45.cpp
-          src/c45_model.cpp)
+          src/c45_model.cpp src/train_history.cpp)
 
 build_run() {
   local name="$1"
@@ -39,6 +39,7 @@ build_run score_history tests/test_score_history.cpp
 build_run session tests/test_session.cpp
 build_run c45 tests/test_c45.cpp
 build_run c45_model tests/test_c45_model.cpp
+build_run train_history tests/test_train_history.cpp
 build_run audio tests/test_audio.cpp
 # The net test needs the OpenMP-parallel MLP sources (net.cpp/net_model.cpp),
 # which are not part of CORE_SRC; build it with -fopenmp separately.

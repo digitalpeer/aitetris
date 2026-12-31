@@ -20,8 +20,8 @@ mkdir -p build
 g++ -std=c++17 -O2 -Wall -Wextra -fopenmp "${INCLUDES[@]}" \
   src/main.cpp src/game.cpp src/score_history.cpp src/feature_rows.cpp \
   src/session.cpp src/runlog.cpp src/c45.cpp \
-  src/c45_model.cpp src/net.cpp src/net_model.cpp src/ui.cpp \
-  "${LIBS[@]}" -o build/aitetris
+  src/c45_model.cpp src/net.cpp src/net_model.cpp src/train_history.cpp \
+  src/ui.cpp "${LIBS[@]}" -o build/aitetris
 echo "built build/aitetris"
 
 # Headless golden-dataset generator (greedy heuristic bot -> session CSV).

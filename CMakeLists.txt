@@ -52,7 +52,8 @@ add_library(tetris_core STATIC
   src/c45.cpp
   src/c45_model.cpp
   src/net.cpp
-  src/net_model.cpp)
+  src/net_model.cpp
+  src/train_history.cpp)
 target_include_directories(tetris_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 # ui.cpp spawns the batch trainer on a worker thread behind the progress
 # bar; pthreads is part of the public link surface of tetris_core.
@@ -132,6 +133,10 @@ add_test(NAME test_c45_model COMMAND test_c45_model)
 add_executable(test_net tests/test_net.cpp)
 target_link_libraries(test_net PRIVATE tetris_core Catch2::Catch2WithMain)
 add_test(NAME test_net COMMAND test_net)
+
+add_executable(test_train_history tests/test_train_history.cpp)
+target_link_libraries(test_train_history PRIVATE tetris_core Catch2::Catch2WithMain)
+add_test(NAME test_train_history COMMAND test_train_history)
 
 add_executable(test_audio tests/test_audio.cpp)
 target_link_libraries(test_audio PRIVATE tetris_core Catch2::Catch2WithMain)

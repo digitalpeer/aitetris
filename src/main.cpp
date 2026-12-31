@@ -5,8 +5,10 @@
 #include "net_model.h"
 #include "runlog.h"
 #include "session.h"
+#include "train_history.h"
 #include "ui.h"
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -16,6 +18,26 @@
 
 namespace
 {
+
+// Calibration bookkeeping (src/train_history.h): record a successful
+// CLI retrain so future runs can predict training time. Best effort —
+// recordTrainHistory() no-ops silently when the history file is unusable.
+void recordCliTrain(const std::chrono::steady_clock::time_point& t0,
+                    const char* backend, size_t rows, long long epochs,
+                    long long hidden)
+{
+  tetris::TrainHistoryRec rec;
+  rec.backend = backend;
+  rec.rows = static_cast<long long>(rows);
+  rec.epochs = epochs;
+  rec.hidden = hidden;
+  const char* ompEnv = std::getenv("OMP_NUM_THREADS");
+  rec.threads = (ompEnv != nullptr) ? std::atoi(ompEnv) : 0;
+  rec.ms = static_cast<long long>(std::chrono::duration<double, std::milli>(
+                                      std::chrono::steady_clock::now() - t0)
+                                      .count());
+  tetris::recordTrainHistory(rec);
+}
 
 // Parse the optional start-level argument; clamp to the supported start-level range.
 int parseStartLevel(const char* text)
@@ -447,11 +469,16 @@ int main(int argc, char** argv)
       }
 
       const auto rows = tetris::loadTrainingRows(name);
+      const auto trainT0 = std::chrono::steady_clock::now();
       if (modelBackend == "net")
       {
+        const tetris::NetTrainOptions opts =
+            tetris::netOptionsForSession(name);
         const tetris::NetTrainResult res =
-            tetris::trainNet(rows, tetris::sessionDir(name), "model",
-                             tetris::netOptionsForSession(name));
+            tetris::trainNet(rows, tetris::sessionDir(name), "model", opts);
+        if (res.ok)
+          recordCliTrain(trainT0, "net", rows.size(), res.epochsDone,
+                         opts.hidden);
         std::cout << (res.ok ? "trained: " : "FAILED: ") << res.rowsIn
                   << " rows (backend=net); log: " << res.logPath
                   << (res.ok ? "" : "; " + res.err) << "\n";
@@ -468,6 +495,8 @@ int main(int argc, char** argv)
 
       const tetris::TrainResult res =
           tetris::trainC45(tools, rows, tetris::sessionDir(name), "model");
+      if (res.ok)
+        recordCliTrain(trainT0, "c45", rows.size(), 0, 0);
       std::cout << (res.ok ? "trained: " : "FAILED: ") << res.rowsIn
                 << " rows, " << res.casesUsed << " cases; log: " << res.logPath
                 << (res.ok ? "" : "; " + res.err) << "\n";

@@ -22,6 +22,7 @@
 #include "runlog.h"
 #include "score_history.h"
 #include "session.h"
+#include "train_history.h"
 
 #include <cstring>
 #include <dirent.h>
@@ -40,19 +41,13 @@ namespace
 // Frame period for the ~59.73 fps gravity clock (ms).
 const int kFrameMs = 16;
 
-// Training-speed estimate for the loading progress bar: measured ~0.58 ms
-// of trainer wall-clock per CSV case (~58 s for a 100k-row set),
-// plus a fixed trainer start-up cost. Only used to pace the bar; the bar
-// snaps to 100% when the trainer actually exits.
-const double kTrainMsPerCase = 0.58;
-const double kTrainStartupMs = 1500.0;
-
-// Neural-net training pacing for the progress bar: measured ms per
-// training row per epoch (OpenMP-parallel dense MLP, 4 cores, H=128:
-// ~10 s per 801k-row epoch under typical desktop load). Scales with
-// OMP_NUM_THREADS; only used to pace the bar — the bar snaps to 100%
-// when training ends.
-const double kNetMsPerRowEpoch = 0.013;
+// Training-time estimates are NOT hard-coded constants: they come from
+// the machine-level calibration history (src/train_history.h). Every
+// successful run appends its wall time to ~/.aitetris/train-history.jsonl
+// and the next run predicts from that (log-log power-law fit). The old
+// fixed ms-per-case constants lied by 100x+ on real datasets (user
+// complaint 2026-12-30: "~60s estimated", ~9000s actual) because the
+// trainer's cost is superlinear in rows and machine-dependent.
 
 // Right-panel geometry (panel layout: SCORE / LEVEL / LINES / NEXT).
 // The whole play layout — bordered board (kBoardWidth*2 + 2 cols),
@@ -849,11 +844,28 @@ void runTrainLoop(Game& game, const std::string& sessionName)
   endwin();
 }
 
+// Human-readable duration for the progress bar ("45.2s", "12.5m", "2.5h").
+static std::string humanMs(double ms)
+{
+  if (ms < 0)
+    ms = 0;
+  const double s = ms / 1000.0;
+  char buf[32];
+  if (s < 60.0)
+    std::snprintf(buf, sizeof buf, "%.1fs", s);
+  else if (s < 3600.0)
+    std::snprintf(buf, sizeof buf, "%.1fm", s / 60.0);
+  else
+    std::snprintf(buf, sizeof buf, "%.1fh", s / 3600.0);
+  return buf;
+}
+
 // Centred loading overlay: case count, progress bar, elapsed/estimate,
 // and a status note. Painted by the main thread while the batch trainer
 // runs on a worker thread, so loading never looks like a dead terminal.
 void drawLoadProgress(size_t cases, double elapsedMs, double estMs, bool done,
-                      const std::string& note, const std::string& what)
+                      const std::string& note, const std::string& what,
+                      const std::string& provenance)
 {
   const int maxy = getmaxy(stdscr), maxx = getmaxx(stdscr);
   const int w = std::max(24, std::min(72, maxx - 4));
@@ -910,8 +922,20 @@ void drawLoadProgress(size_t cases, double elapsedMs, double estMs, bool done,
   clrtoeol();
   mvprintw(y + 1, x, "[%s] %3d%%", bar.c_str(), (int)(frac * 100));
   clrtoeol();
-  mvprintw(y + 2, x, "%.1fs elapsed, ~%.0fs estimated",
-           elapsedMs / 1000.0, estMs / 1000.0);
+  // Estimate line, with provenance from the calibration history — or an
+  // honest "no estimate yet" on the first run, or an overrun note once
+  // elapsed passes the estimate (user complaint 2026-12-30: the bar used
+  // to sit at 99% for hours behind a fixed fake estimate).
+  std::string estPart;
+  if (estMs <= 0.0)
+    estPart = "no estimate yet (timing first run)";
+  else if (!done && elapsedMs > estMs)
+    estPart = "estimate exceeded \u2014 still training";
+  else
+    estPart = "~" + humanMs(estMs) +
+              (provenance.empty() ? "" : " (" + provenance + ")");
+  mvprintw(y + 2, x, "%s elapsed, %s", humanMs(elapsedMs).c_str(),
+           estPart.c_str());
   clrtoeol();
   std::string shown = note;
   if ((int)shown.size() > w - 4)
@@ -1026,6 +1050,13 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
     TrainResult train;
     NetTrainResult netTrain;
     const NetTrainOptions netOpts = netOptionsForSession(sessionName);
+    // Estimate from the calibration history (0 = no history yet: the bar
+    // then shows elapsed time only — no fake number).
+    std::string estProvenance;
+    const double estMs = predictTrainMs(useNet ? "net" : "c45",
+                                        (long long)rows.size(),
+                                        useNet ? (long long)netOpts.epochs : 0,
+                                        estProvenance);
     std::thread worker([&]
     {
       if (useNet)
@@ -1035,10 +1066,6 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
       done.store(true);
     });
     const auto t0 = std::chrono::steady_clock::now();
-    const double estMs =
-        useNet
-            ? (double)rows.size() * netOpts.epochs * kNetMsPerRowEpoch
-            : kTrainStartupMs + (double)rows.size() * kTrainMsPerCase;
     const std::string what = useNet ? "Training neural net" : "Training C4.5";
     while (!done.load())
     {
@@ -1049,7 +1076,7 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
       drawLoadProgress(rows.size(), elapsed, estMs, false,
                        useNet ? "net training in progress"
                               : "trainer running in background",
-                       what);
+                       what, estProvenance);
       std::this_thread::sleep_for(std::chrono::milliseconds(80));
     }
 
@@ -1058,6 +1085,22 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
         std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - t0)
             .count();
+    // Calibration: record this run's wall time so the next one can
+    // predict (src/train_history.h). Successful runs only — a failed
+    // run's timing says nothing about the trainer's real throughput.
+    if ((useNet && netTrain.ok) || (!useNet && train.ok))
+    {
+      TrainHistoryRec histRec;
+      histRec.backend = useNet ? "net" : "c45";
+      histRec.rows = (long long)rows.size();
+      histRec.epochs = useNet ? (long long)netTrain.epochsDone : 0;
+      histRec.hidden = useNet ? (long long)netOpts.hidden : 0;
+      const char* ompEnv = std::getenv("OMP_NUM_THREADS");
+      histRec.threads = (ompEnv != nullptr) ? std::atoi(ompEnv) : 0;
+      histRec.ms = (long long)totalMs;
+      recordTrainHistory(histRec);
+    }
+
     if (useNet)
     {
       if (netTrain.ok)
@@ -1089,7 +1132,8 @@ void runAutoplayLoop(Game& game, const std::string& sessionName, bool verbose,
                   ") - using majority-class fallback";
     }
 
-    drawLoadProgress(rows.size(), totalMs, estMs, true, modelNote, what);
+    drawLoadProgress(rows.size(), totalMs, estMs, true, modelNote, what,
+                     estProvenance);
     std::this_thread::sleep_for(std::chrono::milliseconds(700));
   }
 
